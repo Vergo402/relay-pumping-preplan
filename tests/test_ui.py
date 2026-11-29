@@ -34,11 +34,13 @@ MAINS = [({'SIZE':8,'MATERIAL':'DIP','STREET':'TEST AVE'}, [[C[1]-0.0015, C[0]+0
 MAINS2 = {'/51/': [({'diameter':10}, [[-73.8480, 41.0790], [-73.8420, 41.0790]]), ({'diameter':5}, [[-73.8480, 41.0785], [-73.8420, 41.0785]])],
           'SH': [({'Layer':'water6'}, [[-73.8480, 41.0810], [-73.8420, 41.0810]])]}
 GATE['mains'] = None; GATE['mainsReq'] = []
+GATE['zmul'] = 1; GATE['elev'] = 'ok'  # v0.28: zmul scales the stand-in slope (negative: downhill to the north); elev 'fail' makes each ground height request fail
 def handle(route):
     req = route.request; u = req.url
-    if 'getSamples' in u:
+    if 'getSamples' in u and GATE['elev'] == 'fail': route.abort()
+    elif 'getSamples' in u:
         pts = json.loads(urllib.parse.parse_qs(req.post_data or '')['geometry'][0])['points']
-        samples = [{'location':{'x':x,'y':y},'locationId':i,'value':str(150 + (y-41.27)*8900 + (x+73.79)*1500),'rasterId':1,'resolution':1} for i,(x,y) in enumerate(pts)]
+        samples = [{'location':{'x':x,'y':y},'locationId':i,'value':str(150 + GATE['zmul']*((y-41.27)*8900 + (x+73.79)*1500)),'rasterId':1,'resolution':1} for i,(x,y) in enumerate(pts)]
         route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps({'samples':samples}))
     elif 'findAddressCandidates' in u:
         route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps({'candidates':[{'address':'100 TEST HILL RD, YORKTOWN HEIGHTS, NY, 10598','location':{'x':GATE['addr'][1],'y':GATE['addr'][0]},'score':100}]}))
@@ -160,7 +162,7 @@ with sync_playwright() as p:
     mh = pg.evaluate("document.getElementById('map').getBoundingClientRect().height")
     ch = pg.evaluate("document.getElementById('right').scrollHeight - 57.6")
     print('CARD MAP HEIGHT (worst-case stand-in route, reverse lay):', mh, 'px =', round(mh/96, 2), 'in; card content', ch, 'px')
-    ok('long card: the map gets shorter (measured 2.2 in; allowed 2.2 in to 2.5 in) and the card fits one page (10.1 in)', 211.2<=mh<=240 and ch<=969.6, (mh, ch))
+    ok('long card: the map gets shorter (measured 2.1 in with the v0.28 footer line; allowed 2.0 in to 2.5 in) and the card fits one page (10.1 in)', 192<=mh<=240 and ch<=969.6, (mh, ch))
     pg.locator('#right').screenshot(path='out/v08-card-preview.png')
     pg.pdf(path='out/v08-card.pdf', format='Letter', print_background=True, prefer_css_page_size=True)
     pg.hover('.em.A'); pg.wait_for_timeout(400)
@@ -457,7 +459,7 @@ with sync_playwright() as p:
     ok('Clear empties the source type, the lay, and the pin; the draft then asks for the address', y.input_value('#sourceType')=='' and y.evaluate('window.__relay.state.sourceType')=='' and y.evaluate('window.__relay.state.settings.lay')==None and y.locator('.pin').count()==0, y.input_value('#sourceType'))
     open_sec(y, 'route'); y.click('#btnDraft'); ok('after Clear the draft button says Select the fire district first.', y.inner_text('#status')=='Select the fire district first.', y.inner_text('#status'))
     pick(y); open_sec(y, 'lay'); y.select_option('#sourceType', 'Hydrant'); y.click('#layRev'); open_sec(y, 'route'); y.click('#btnDraft')
-    ok('draft button with no address (district, type, lay chosen): Find the address first.', y.inner_text('#status')=='Find the address first.', y.inner_text('#status'))
+    ok('v0.28: Clear also removed the plan name, so the draft button (district, type, lay chosen) asks for the address or a plan name', y.inner_text('#status')=='Find the address in step 1 first. With no match, type a plan name.' and y.evaluate('window.__relay.state.name')=='' and y.input_value('#planName')=='', y.inner_text('#status'))
     # a non-hydrant type: the page asks for a click on the map, then drafts from the click
     open_sec(y, 'addr'); y.fill('#geoText', '100 Test Hill Rd'); open_sec(y, 'addr'); y.click('#geoForm button'); y.wait_for_function("document.getElementById('status').textContent.startsWith('Found')", timeout=8000)
     open_sec(y, 'lay'); y.select_option('#sourceType', 'Draft site'); open_sec(y, 'lay'); y.click('#layFwd'); road_calls.clear(); open_sec(y, 'route'); y.click('#btnDraft')
@@ -509,7 +511,7 @@ with sync_playwright() as p:
     e10 = len(errors)
     GATE['roads'] = False; GATE['addr'] = C
     t10 = fresh(); load(t10)
-    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.15', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.27' in t10.inner_text('.brand'))
+    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.28', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.28' in t10.inner_text('.brand'))
     ok('v0.19: the name is Relay Pumping Pre-plan in the tab and the header, and the page text does not say YHFD', t10.title()=='Relay Pumping Pre-plan' and t10.inner_text('.brand h1')=='Relay Pumping Pre-plan' and 'YHFD' not in t10.evaluate("document.getElementById('side').textContent + document.getElementById('cardHead').textContent"), t10.title())
     ok('v0.16: the status line lists five values (no district)', t10.inner_text('#defaultsStatus')=='Defaults in use: built-in (5 inch, 185 PSI, 20 PSI, 10%, 1,000 ft).' and len(t10.inner_text('#defaultsStatus').split('(')[1].split(', '))==5, t10.inner_text('#defaultsStatus'))
     to_set(t10); rules = t10.inner_text('#setView ul')
@@ -555,7 +557,7 @@ with sync_playwright() as p:
     saved = json.loads(pathlib.Path(dl.value.path()).read_text())
     ok('plan file keeps the found address', saved.get('addr', {}).get('label') == '100 TEST HILL RD, YORKTOWN HEIGHTS' and abs(saved['addr']['lat'] - C[0]) < 1e-6, saved.get('addr'))
     open_sec(t11, 'route'); clear(t11); t11.wait_for_timeout(300)
-    ok('card name: Clear forgets the address and its pin', t11.evaluate(NAME) == today + '_Drill A' and t11.evaluate('window.__relay.found()') is None and t11.locator('.pin').count() == 0, t11.evaluate(NAME))
+    ok('card name: Clear forgets the address, its pin, and (v0.28) the plan name', t11.evaluate(NAME) == today + '_Relay pre-plan' and t11.evaluate('window.__relay.found()') is None and t11.locator('.pin').count() == 0, t11.evaluate(NAME))
     open_sec(t11, 'addr'); t11.fill('#planName', ''); ok('card name: with neither plan name nor address it is the date and Relay pre-plan', t11.evaluate(NAME) == today + '_Relay pre-plan', t11.evaluate(NAME))
     t11.set_input_files('#fileOpen', files=[{'name':'p.json','mimeType':'application/json','buffer':json.dumps(saved).encode()}]); t11.wait_for_timeout(600)
     ok('plan file round trip: the card name holds the address again and the pin shows', t11.evaluate(NAME) == today + '_Drill A_100 TEST HILL RD, YORKTOWN HEIGHTS' and t11.locator('.pin').count() == 1, t11.evaluate(NAME))
@@ -598,7 +600,7 @@ with sync_playwright() as p:
     GATE['addr'] = ADDR2; open_sec(v, 'addr'); v.fill('#geoText', '100 Test Hill Rd'); v.click('#geoForm button'); v.wait_for_timeout(600); draft(v); v.wait_for_selector('#flowTable', timeout=8000); v.wait_for_timeout(500)
     PTS = 'window.__relay.state.points.length'; BOX = "document.getElementById('clearBox').hidden"
     open_sec(v, 'route'); v.click('#btnClear')
-    ok('v0.14: Clear shows the box and keeps the route; focus is on Keep route', v.evaluate(BOX) is False and v.evaluate(PTS)>=3 and v.evaluate('document.activeElement.id')=='btnClearNo' and v.get_attribute('#clearBox','role')=='group' and v.get_attribute('#clearBox','aria-label')=='Clear the route?' and v.inner_text('#clearBox').startswith('Clear the route? The settings go back to your defaults.'), v.inner_text('#clearBox'))
+    ok('v0.14: Clear shows the box and keeps the route; focus is on Keep route', v.evaluate(BOX) is False and v.evaluate(PTS)>=3 and v.evaluate('document.activeElement.id')=='btnClearNo' and v.get_attribute('#clearBox','role')=='group' and v.get_attribute('#clearBox','aria-label')=='Clear the route?' and v.inner_text('#clearBox').startswith('Clear the route? The plan name and the notes go too. The settings go back to your defaults.'), v.inner_text('#clearBox'))
     v.click('#btnClearNo')
     ok('v0.14: Keep route hides the box, keeps the route, and returns focus to Clear', v.evaluate(BOX) is True and v.evaluate(PTS)>=3 and v.evaluate('document.activeElement.id')=='btnClear')
     v.click('#btnClear'); v.keyboard.press('Escape')
@@ -787,8 +789,8 @@ with sync_playwright() as p:
     boxes = g.evaluate("['btnSaveDefaults','btnResetDefaults','btnCopyDefaults'].map(i => { const r=document.getElementById(i).getBoundingClientRect(); return [r.left, r.width, r.top, r.bottom]; })")
     stacked = len({round(b[0]) for b in boxes})==1 and len({round(b[1]) for b in boxes})==1 and all(boxes[i][3] <= boxes[i+1][2] for i in range(2))
     # proof: fails when the buttons sit in one row (same top, different left), or when the rules list is closed or has a different count
-    ok('v0.17 b: gear click: Settings view shows Back, My defaults (three buttons stacked, same left edge and width), the status line, and the open rules list of 12 items; planner sections are hidden; aria-pressed true; focus on Back',
-       g.evaluate(VIS, '#btnSettingsBack') and g.text_content('#setView h2')=='My defaults' and stacked and g.evaluate(VIS, '#defaultsStatus') and g.evaluate(VIS, '#setView ul') and g.locator('#setView ul li').count()==13 and g.evaluate("document.querySelector('#setView details')")==None
+    ok('v0.17 b: gear click: Settings view shows Back, My defaults (three buttons stacked, same left edge and width), the status line, and the open rules list of 14 items; planner sections are hidden; aria-pressed true; focus on Back',
+       g.evaluate(VIS, '#btnSettingsBack') and g.text_content('#setView h2')=='My defaults' and stacked and g.evaluate(VIS, '#defaultsStatus') and g.evaluate(VIS, '#setView ul') and g.locator('#setView ul li').count()==14 and g.evaluate("document.querySelector('#setView details')")==None
        and not any(g.evaluate(VIS, x) for x in ('#side .sec[data-k=dist]', '#btnCard', '#status', '#results', '#planNotes')) and g.evaluate(PRESS)=='true' and g.evaluate(ACT)=='btnSettingsBack' and g.evaluate("document.getElementById('side').scrollTop")==0 and g.evaluate(VIS, '.brand'), (boxes, g.evaluate(ACT)))
     g.focus('#btnSettingsBack'); tabs = []
     for _ in range(8): g.keyboard.press('Tab'); tabs.append(g.evaluate("(() => { const a=document.activeElement, s=a.closest('#side'); return s ? (a.closest('#setView, .brand') ? 'ok' : 'planner:' + a.id) : 'outside'; })()"))
@@ -885,7 +887,7 @@ with sync_playwright() as p:
     ans23[0] = '{"ok":false,"why":"limit"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400)
     ok('v0.23: at the daily limit the page says to send again tomorrow', 'maximum number of reports for today. Send again tomorrow. Your text is still here.' in r23.inner_text('#repBad'), r23.inner_text('#repBad'))
     ans23[0] = '{"ok":true,"number":14,"url":"https://github.com/Vergo402/relay-pumping-preplan/issues/14"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400); g23 = r23.evaluate(REP); body23 = json.loads(sent23[-1])
-    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.27','') and 'Chrome' in body23['browser'], body23)
+    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.28','') and 'Chrome' in body23['browser'], body23)
     ok('v0.23: a good send shows the report number and the issue link, and hides the form', g23['ok'] and g23['more'] and not g23['form'] and r23.inner_text('#repOk').startswith('✓ Sent. Report number 14.') and r23.get_attribute('#repLink','href')=='https://github.com/Vergo402/relay-pumping-preplan/issues/14' and r23.evaluate("document.activeElement.id")=='btnRepMore', (g23, r23.inner_text('#repOk')))
     r23.click('#btnRepMore'); m23 = r23.evaluate(REP)
     ok('v0.23: Send one more gives an empty form again', m23['form'] and not (m23['ok'] or m23['bad'] or m23['alt']) and m23['text']=='' and m23['count']=='0 of 1,000' and m23['send']=='Send report', m23)
@@ -959,8 +961,9 @@ with sync_playwright() as p:
     ok('v0.26: during a manual draw a click near a main adds a point and opens no popup', w.evaluate('window.__relay.state.points.length')==len(UP) and w.locator('.leaflet-popup').count()==0, w.evaluate('window.__relay.state.points.length'))
     open_sec(w, 'route'); w.click('#btnFinish'); w.wait_for_selector('#flowTable', timeout=8000); w.click('#btnCard'); w.wait_for_timeout(700); m5 = w.evaluate(WM)
     ok('v0.26: the card view shows no mains and no labels', m5['lines']==0 and m5['wl']==[] and not m5['onMap'], m5)
-    w.click('#btnBack'); w.wait_for_timeout(900); m6 = w.evaluate(WM)
-    ok('v0.26: back in the planner the mains return, still on', m6['onMap'] and m6['on'] and m6['lines']>0, m6)
+    # v0.28: the card map is a little shorter (one more footer line), so the map can come back below zoom 16. The mains show from zoom 16.
+    w.click('#btnBack'); w.wait_for_timeout(400); w.evaluate('window.__relay.map.setZoom(16,{animate:false})'); w.wait_for_timeout(900); m6 = w.evaluate(WM)
+    ok('v0.26: back in the planner the mains return, still on (checked at zoom 16)', m6['onMap'] and m6['on'] and m6['lines']>0, m6)
     pick(w, '226'); m7 = w.evaluate(WM)
     ok('v0.26: a district change keeps the entry on and the legend shown', m7['on'] and m7['key']==['block'] and m7['onMap'], m7)
     w.locator('.leaflet-control-layers-overlays label', has_text='Water mains').locator('input').uncheck(); w.wait_for_timeout(300)
@@ -988,6 +991,64 @@ with sync_playwright() as p:
     ed = ph.evaluate("(() => { const p = document.querySelector('.leaflet-popup'), z = document.querySelector('.leaflet-control-zoom'); return p && z ? [p.getBoundingClientRect().left, z.getBoundingClientRect().right] : null; })()")
     ok('v0.27: on a phone the open popup sits right of the zoom buttons', ed is not None and ed[0] >= ed[1], ed)
     ph.context.close()
+    # ---- v0.28 phase (review of 2026-11-29): no stale result, the card prints the cautions, Clear starts a new plan, the card locks the engines ----
+    e28 = len(errors)
+    def plan28(name, pts, **kw):  # a plan file in out/. pts: (ft north, ft east) from C, in water order
+        st = {'hose':5,'cap':185,'residual':20,'slack':10,'hosePerEngine':1000,'lay':'reverse','district':253}; st.update(kw.pop('settings', {}))
+        P = [{'lat':C[0]+n/364812.0, 'lng':C[1]+e/274300.0} for n, e in pts]
+        d = {'app':'yhfd-relay-calculator','version':1,'name':name,'notes':'Gate code 12','sourceType':'Hydrant','sourceHydrant':{'num':'T-101','code':'YKTWN'},'points':P,'flow':500,'settings':st,'manual':{},'addr':{'lat':P[-1]['lat'],'lng':P[-1]['lng'],'label':name}}
+        d.update(kw); f = pathlib.Path('out')/('plan28-'+re.sub(r'\W+','-',name)+'.json'); f.write_text(json.dumps(d)); return str(f)
+    def open28(q, f): q.set_input_files('#fileOpen', f); q.wait_for_selector('#flowTable', timeout=8000); q.wait_for_timeout(400)
+    S28 = "(() => { const s=window.__relay.state, box=document.getElementById('staleBox'); return {stale:s.stale, failed:s.failed, box:box?box.innerText:null, table:!!document.getElementById('flowTable'), em:document.querySelectorAll('.em').length, profile:document.getElementById('profile').innerHTML.length, card:document.getElementById('btnCard').disabled, save:document.getElementById('btnSave').disabled, hose:s.profile?Math.round(s.profile.h[s.profile.n-1]):null, pts:s.points.length}; })()"
+    CW28 = "[...document.querySelectorAll('#cardBody .blk')].map(b => b.querySelector('.cw') ? b.querySelector('.cw').innerText : '')"
+    DRAG28 = "(() => { const m=[]; window.__relay.map.eachLayer(l => { if (l.options && l.options.icon && /class=\"em /.test(l.options.icon.options.html||'')) m.push(!!(l.dragging && l.dragging.enabled())); }); return m; })()"
+    GATE['zmul'] = 1; GATE['elev'] = 'ok'
+    k = fresh(); k.goto(test_html.resolve().as_uri()); k.wait_for_timeout(700)
+    open28(k, plan28('Dogleg', [(0,0),(1100,2200),(2200,0)])); a28 = k.evaluate(S28)
+    GATE['elev'] = 'fail'
+    k.evaluate("(() => { const ms=[]; window.__relay.map.eachLayer(l => { if (l.options && l.options.title==='Drag to move this point') ms.push(l); }); ms[1].fire('contextmenu', {originalEvent:new MouseEvent('contextmenu')}); })()"); k.wait_for_timeout(1500); b28 = k.evaluate(S28)
+    # proof: fails when the result of the old route stays on the screen after a failed ground height read (review finding C1)
+    ok('v0.28 C1: a point is removed while the ground height read fails: no result table, no engine marker, no profile, and a notice with Try again', b28['pts']==2 and b28['stale'] and b28['failed'] and not b28['table'] and b28['em']==0 and b28['profile']==0 and b28['box'].startswith('No result for this route. The page could not read ground heights.') and k.locator('#btnRetry').count()==1 and 'could not read ground heights' in k.inner_text('#status'), b28)
+    ok('v0.28 C1: with no result Make card is disabled and Save plan stays enabled', b28['card'] and not b28['save'], (b28['card'], b28['save']))
+    GATE['elev'] = 'ok'; k.click('#btnRetry'); k.wait_for_selector('#flowTable', timeout=8000); k.wait_for_timeout(300); c28 = k.evaluate(S28)
+    ok('v0.28 C1: Try again gives the result of the new, shorter route and enables Make card', not c28['stale'] and not c28['failed'] and c28['table'] and c28['em']>=2 and c28['profile']>0 and not c28['card'] and c28['hose'] < a28['hose']*0.6 and c28['box'] is None, (a28['hose'], c28['hose']))
+    # Clear starts a new plan (H3)
+    open_sec(k, 'route'); clear(k); k.wait_for_timeout(300)
+    h3 = k.evaluate("(() => { const s=window.__relay.state, b=document.querySelector('#side .sec[data-k=addr]').firstElementChild; return [s.name, s.notes, document.getElementById('planName').value, document.getElementById('planNotes').value, b.classList.contains('req'), b.classList.contains('ok'), s.stale]; })()")
+    # proof: fails when Clear keeps the plan name or the notes, or when step 1 still shows done (review finding H3)
+    ok('v0.28 H3: Clear removes the plan name and the notes, and step 1 is required again', h3==['','','','',True,False,False], h3)
+    # the card prints the cautions (H1)
+    GATE['zmul'] = -1.7
+    open28(k, plan28('Steep site', [(0,0),(1000,0),(2000,0),(3000,0)], settings={'hosePerEngine':5000}))
+    pw = [e.inner_text() for e in k.locator('#results .warn').all()]; k.click('#btnCard'); k.wait_for_timeout(600); cw = k.evaluate(CW28)
+    down = [t for t in pw if t.startswith('Downhill run')]
+    # proof: fails when the card block of a flow does not hold the downhill caution that the planner shows for that flow (review finding H1)
+    ok('v0.28 H1: a downhill run above 200 PSI: the 500 GPM card block prints the same caution text as the planner', len(down)==1 and cw[0]=='Caution. '+down[0] and 'above the 200 PSI LDH limit' in down[0], (down, cw))
+    ok('v0.28: the card footer says that each PDP is a minimum', 'Each PDP is the minimum for the flow. A higher pressure is acceptable when each intake stays at 20 PSI or more.' in k.inner_text('#cardBody .foot'))
+    k.click('#btnBack'); GATE['zmul'] = 1
+    open28(k, plan28('Hand site', [(0,500),(1000,500),(2000,500),(3000,500)], manual={'500':[100],'1250':[100],'2000':[100]}))
+    pw = ' '.join(e.inner_text() for e in k.locator('#results .warn').all()); k.click('#btnCard'); k.wait_for_timeout(600); cw = k.evaluate(CW28)
+    ok('v0.28 H1: a hand-moved relay with a section that is too long: each of the three card blocks prints both cautions; the planner keeps its texts and the Reset button', all(x.startswith('Caution. ') and 'One hose section is longer than 1,000 ft, the supply hose on one engine.' in x and x.endswith('Relay positions were moved by hand.') for x in cw) and 'Relay positions for this flow were moved by hand.' in pw and 'Move the relay engine, or select Reset to automatic.' in pw and k.locator('#btnAuto').count()==1, cw)
+    fit28 = k.evaluate("[document.getElementById('map').getBoundingClientRect().height, document.getElementById('right').scrollHeight - 57.6, document.getElementById('profileWrap').getBoundingClientRect().height]")
+    print('CARD WITH CAUTIONS IN ALL THREE BLOCKS (extreme case, can need a second page):', fit28)
+    k.screenshot(path='out/v28-card-cautions.png', full_page=True)
+    # the card locks the engines (M1)
+    man = k.evaluate('JSON.stringify(window.__relay.state.manual)'); d1 = k.evaluate(DRAG28); bx = k.locator('.em.R').first.bounding_box()
+    k.mouse.move(bx['x']+10, bx['y']+10); k.mouse.down(); k.mouse.move(bx['x']+10, bx['y']+70, steps=6); k.mouse.up(); k.wait_for_timeout(400)
+    # proof: fails when an engine marker can be dragged while the card shows (review finding M1)
+    ok('v0.28 M1: on the card preview no engine marker drags, and a drag on a relay changes nothing', len(d1)>=3 and not any(d1) and k.evaluate('JSON.stringify(window.__relay.state.manual)')==man, d1)
+    k.click('#btnBack'); k.wait_for_timeout(400); d2 = k.evaluate(DRAG28)
+    ok('v0.28 M1: back in the planner the engine markers drag again', len(d2)>=3 and all(d2), d2)
+    open28(k, plan28('Plain site', [(0,900),(800,900),(1600,900)])); k.click('#btnCard'); k.wait_for_timeout(500)
+    ok('v0.28 H1: a plan with no caution has no caution box on the card', k.locator('#cardBody .cw').count()==0 and k.locator('#cardBody .blk').count()==3)
+    k.click('#btnBack')
+    # one block with cautions (the usual case): the card stays on one page
+    open28(k, plan28('One caution site', [(0,1300),(1000,1300),(2000,1300),(3000,1300)], manual={'500':[100]})); k.click('#btnCard'); k.wait_for_timeout(600)
+    fit1 = k.evaluate("[document.getElementById('map').getBoundingClientRect().height, document.getElementById('right').scrollHeight - 57.6, document.querySelectorAll('#cardBody .cw').length]")
+    ok('v0.28 H1: a card with cautions in one flow block fits one page (10.1 in) and the map stays 1.8 in or more', fit1[1] <= 969.6 and fit1[0] >= 172.7 and fit1[2] >= 1, fit1)
+    k.emulate_media(media='print'); k.pdf(path='out/card_caution.pdf', format='Letter', print_background=True, prefer_css_page_size=True); k.emulate_media(media='screen'); k.screenshot(path='out/v28-card-one-caution.png', full_page=True)
+    k.click('#btnBack')
+    ok('no page errors in the v0.28 phase', not [e for e in errors[e28:] if 'Failed to load resource' not in e], errors[e28:][:3])
     ok('no page errors in the v0.27 phase', not [e for e in errors[e27:] if 'Failed to load resource' not in e], errors[e27:][:3])
     ok('no page errors in the v0.26 phase', not [e for e in errors[e26:] if 'Failed to load resource' not in e], errors[e26:][:3])
     ok('no page errors in the v0.14 phase', not [e for e in errors[e14:] if 'Failed to load resource' not in e], errors[e14:][:3])
@@ -996,7 +1057,7 @@ with sync_playwright() as p:
     bad = [e for e in errors if 'Failed to load resource' not in e]
     ok('no console errors except the aborted requests', not bad, bad[:3])
     b.close()
-for f in ('out/card_forward.pdf','out/card_reverse.pdf','out/v08-card.pdf','out/card_pick.pdf'):
+for f in ('out/card_forward.pdf','out/card_reverse.pdf','out/v08-card.pdf','out/card_pick.pdf','out/card_caution.pdf'):
     n = len(re.findall(rb'/Type\s*/Page(?![a-zA-Z])', pathlib.Path(f).read_bytes()))
     ok(f+' prints on one page', n==1, n)
 print('console errors:', errors[:6]); print('\nFAILED: '+str(fails) if fails else '\nALL UI CHECKS PASS')
