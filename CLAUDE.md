@@ -62,7 +62,7 @@ Set `CHROME_PATH` to the Chrome program if Playwright cannot find Chrome. On 202
 9. Change the recorded value only when Alex approved a source change. Then record the new value here.
 
 Recorded SHA-256 of `dist/Relay Pumping Pre-plan.html`: `5c9a22ee2521251b14dac35a9ae38d88ae20a25de4b92e5d6c099fcee93dc74f`
-This is the v0.28 build. Alex merged v0.28 to main on 2026-11-29, and the live page is this build. It is not in OneDrive. Older values are in `docs/handoff-2026-11-24.md`. On 2026-11-29 the copy Alex uses in OneDrive is the v0.27 build, `Relay Pumping Pre-plan.html`. Claude replaced that copy twenty-two times (v0.3, v0.4, v0.6 to v0.10, and v0.13 to v0.27), each on a direct request from Alex. Rule 3 still applies.
+This is the v0.28 build. Alex merged v0.28 to main on 2026-11-29, and the live page is this build. Older values are in `docs/handoff-2026-11-24.md`. On 2026-11-29 the copy Alex uses in OneDrive is the v0.28 build, `Relay Pumping Pre-plan.html`. Claude replaced that copy twenty-three times (v0.3, v0.4, v0.6 to v0.10, and v0.13 to v0.28), each on a direct request from Alex. Rule 3 still applies.
 
 ## Hydraulic rules
 
