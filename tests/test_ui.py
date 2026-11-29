@@ -162,7 +162,7 @@ with sync_playwright() as p:
     mh = pg.evaluate("document.getElementById('map').getBoundingClientRect().height")
     ch = pg.evaluate("document.getElementById('right').scrollHeight - 57.6")
     print('CARD MAP HEIGHT (worst-case stand-in route, reverse lay):', mh, 'px =', round(mh/96, 2), 'in; card content', ch, 'px')
-    ok('long card: the map gets shorter (measured 2.1 in with the v0.28 footer line; allowed 2.0 in to 2.5 in) and the card fits one page (10.1 in)', 192<=mh<=240 and ch<=969.6, (mh, ch))
+    ok('long card: the map gets shorter (measured 2.5 in with the short v0.28 footer; allowed 2.2 in to 2.6 in) and the card fits one page (10.1 in)', 211.2<=mh<=249.6 and ch<=969.6, (mh, ch))
     pg.locator('#right').screenshot(path='out/v08-card-preview.png')
     pg.pdf(path='out/v08-card.pdf', format='Letter', print_background=True, prefer_css_page_size=True)
     pg.hover('.em.A'); pg.wait_for_timeout(400)
@@ -228,7 +228,8 @@ with sync_playwright() as p:
     pg.click('#btnCard'); pg.wait_for_timeout(800)
     on_t = pg.evaluate(EM_T); fit = pg.evaluate(EM_FIT)
     ok('v0.12: card mode scales the engine markers to 0.7; the planner leaves them at none', len(on_t)>=2 and all(t=='matrix(0.7, 0, 0, 0.7, 0, 0)' for t in on_t) and len(off_t)>=2 and all(t=='none' for t in off_t), (off_t[:1], on_t[:1]))
-    ok('v0.12: on the card, every engine marker is inside the map and the markers span more than the map size minus 90 px', fit['n']>=2 and fit['inside'] and fit['span'] > fit['size']-90, fit)
+    # The map zoom moves in half steps, so the tightest fit can be 1.414 times smaller than the map less its 20 px padding on each side.
+    ok('v0.12: on the card, every engine marker is inside the map and the markers span the map as far as a half zoom step allows', fit['n']>=2 and fit['inside'] and fit['span'] >= (fit['size']-40)/1.4143 - 2, fit)
     # v0.18: the print step must not move the map or load new tiles. A print takes its picture before new tiles arrive.
     # proof: with the old fitBounds in beforeprint, the centre moves and this check fails.
     PV = "(()=>{const m=window.__relay.map,c=m.getCenter();return [m.getZoom(),c.lat.toFixed(6),c.lng.toFixed(6),document.querySelectorAll('#map .leaflet-tile-pane img').length,document.title]})()"
@@ -401,7 +402,7 @@ with sync_playwright() as p:
     ok('Dual 3 inch lines: friction is 5, 11.25, 20, 31.25, 45, 80 PSI per 100 ft, the results change, and the hint shows', fl==[5,11.25,20,31.25,45,80] and after!=before and x.is_visible('#dualHint') and x.inner_text('#dualHint')=='For dual lines, enter the length of dual line that one engine lays.', (fl, before, after))
     open_sec(x, 'lay'); x.click('#layRev'); x.click('#btnCard'); x.wait_for_timeout(500)
     foot = x.inner_text('#cardBody .foot')
-    ok('card footer says dual 3" lines, not 3" LDH', foot.startswith('Rules: dual 3" lines, friction loss from the chauffeur chart coefficients, 0.5 PSI') and '3" LDH' not in foot and 'chart table' not in foot and '(formula)' not in foot, foot[:60])
+    ok('card footer says dual 3" lines, not 3" LDH (v0.28: the short footer)', foot.startswith('Settings: dual 3" lines, maximum PDP ') and '3" LDH' not in foot and 'chart table' not in foot and '(formula)' not in foot, foot[:60])
     x.click('#btnBack'); x.wait_for_timeout(300)
     open_sec(x, 'lay'); x.select_option('#setHose', '5'); x.wait_for_timeout(300)
     ok('the hint hides again for 5 inch', not x.is_visible('#dualHint'))
@@ -1024,13 +1025,15 @@ with sync_playwright() as p:
     down = [t for t in pw if t.startswith('Downhill run')]
     # proof: fails when the card block of a flow does not hold the downhill caution that the planner shows for that flow (review finding H1)
     ok('v0.28 H1: a downhill run above 200 PSI: the 500 GPM card block prints the same caution text as the planner', len(down)==1 and cw[0]=='Caution. '+down[0] and 'above the 200 PSI LDH limit' in down[0], (down, cw))
-    ok('v0.28: the card footer says that each PDP is a minimum', 'Each PDP is the minimum for the flow. A higher pressure is acceptable when each intake stays at 20 PSI or more.' in k.inner_text('#cardBody .foot'))
+    ok('v0.28: the card footer holds the settings and the safety text only', k.inner_text('#cardBody .foot') == 'Settings: 5" LDH, maximum PDP 185 PSI, intake 20 PSI, slack 10%, 5,000 ft of hose on each engine. Each PDP is a minimum. This card does not show the flow the water source can give. Planning aid only. The pump operator sets pressures from the gauges on scene.', k.inner_text('#cardBody .foot'))
     k.click('#btnBack'); GATE['zmul'] = 1
     open28(k, plan28('Hand site', [(0,500),(1000,500),(2000,500),(3000,500)], manual={'500':[100],'1250':[100],'2000':[100]}))
     pw = ' '.join(e.inner_text() for e in k.locator('#results .warn').all()); k.click('#btnCard'); k.wait_for_timeout(600); cw = k.evaluate(CW28)
     ok('v0.28 H1: a hand-moved relay with a section that is too long: each of the three card blocks prints both cautions; the planner keeps its texts and the Reset button', all(x.startswith('Caution. ') and 'One hose section is longer than 1,000 ft, the supply hose on one engine.' in x and x.endswith('Relay positions were moved by hand.') for x in cw) and 'Relay positions for this flow were moved by hand.' in pw and 'Move the relay engine, or select Reset to automatic.' in pw and k.locator('#btnAuto').count()==1, cw)
-    fit28 = k.evaluate("[document.getElementById('map').getBoundingClientRect().height, document.getElementById('right').scrollHeight - 57.6, document.getElementById('profileWrap').getBoundingClientRect().height]")
+    fit28 = k.evaluate("[document.getElementById('map').getBoundingClientRect().height, document.getElementById('right').scrollHeight - 57.6, document.getElementById('profileWrap').getBoundingClientRect().height, document.getElementById('cardBody').classList.contains('tight'), document.querySelector('#cardBody .notes').getBoundingClientRect().height]")
     print('CARD WITH CAUTIONS IN ALL THREE BLOCKS (extreme case, can need a second page):', fit28)
+    # proof: fails when a card that is too long with the map at 1.8 in keeps the 0.45 in minimum of the Notes box
+    ok('v0.28: a card that is too long with the map at 1.8 in gives the Notes box no minimum height', abs(fit28[0]-172.8) < 1 and fit28[3] is True and fit28[4] < 35, fit28)
     k.screenshot(path='out/v28-card-cautions.png', full_page=True)
     # the card locks the engines (M1)
     man = k.evaluate('JSON.stringify(window.__relay.state.manual)'); d1 = k.evaluate(DRAG28); bx = k.locator('.em.R').first.bounding_box()
@@ -1044,8 +1047,9 @@ with sync_playwright() as p:
     k.click('#btnBack')
     # one block with cautions (the usual case): the card stays on one page
     open28(k, plan28('One caution site', [(0,1300),(1000,1300),(2000,1300),(3000,1300)], manual={'500':[100]})); k.click('#btnCard'); k.wait_for_timeout(600)
-    fit1 = k.evaluate("[document.getElementById('map').getBoundingClientRect().height, document.getElementById('right').scrollHeight - 57.6, document.querySelectorAll('#cardBody .cw').length]")
+    fit1 = k.evaluate("[document.getElementById('map').getBoundingClientRect().height, document.getElementById('right').scrollHeight - 57.6, document.querySelectorAll('#cardBody .cw').length, document.getElementById('cardBody').classList.contains('tight'), document.querySelector('#cardBody .notes').getBoundingClientRect().height]")
     ok('v0.28 H1: a card with cautions in one flow block fits one page (10.1 in) and the map stays 1.8 in or more', fit1[1] <= 969.6 and fit1[0] >= 172.7 and fit1[2] >= 1, fit1)
+    ok('v0.28: a card that fits keeps the 0.45 in Notes box for handwriting', fit1[3] is False and fit1[4] >= 43, fit1)
     k.emulate_media(media='print'); k.pdf(path='out/card_caution.pdf', format='Letter', print_background=True, prefer_css_page_size=True); k.emulate_media(media='screen'); k.screenshot(path='out/v28-card-one-caution.png', full_page=True)
     k.click('#btnBack')
     ok('no page errors in the v0.28 phase', not [e for e in errors[e28:] if 'Failed to load resource' not in e], errors[e28:][:3])
