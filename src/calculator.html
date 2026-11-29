@@ -195,6 +195,11 @@ body.card .leaflet-tooltip{display:none!important}
 body.card .ud{display:none}
 body.card #cardBar{display:flex;gap:8px;position:fixed;top:0;left:0;right:0;background:var(--ink);padding:9px 14px;z-index:2000;align-items:center;color:#fff}
 body.card #cardBar span{flex:1;font-size:13px;color:#c5ccd3}
+/* v0.26: the water mains legend shows only while the layer is on */
+.wk{display:none;margin:3px 0 2px 19px;font-size:11px;color:#333;line-height:16px}
+.wk i{display:inline-block;width:22px;background:#0a7d8c;vertical-align:middle;margin-right:5px}
+.leaflet-control-layers-selector:checked+span .wk{display:block}
+.wl{font:600 11px/1 -apple-system,Helvetica,Arial,sans-serif;color:#064e58;background:#fff;border:1px solid #0a7d8c;border-radius:3px;padding:2px 3px;white-space:nowrap;text-align:center;width:max-content;transform:translate(-50%,-50%)}
 /* v0.25: the card map flow selector in the dark bar, and the flow tag on the card map */
 body.card #cardBar span.cm{flex:none;font-size:12px}
 #cardFlows{margin:0}
@@ -265,7 +270,7 @@ body.card #profile{height:1.47in}
   <button class="btn" id="btnPrint">Print card</button><button class="btn" id="btnBack">Back to planner</button></div>
 <div id="app">
   <aside id="side">
-    <div class="brand"><div><h1>Relay Pumping Pre-plan</h1><p>Pilot v0.25 &middot; Planning aid only. Verify on site.</p></div>
+    <div class="brand"><div><h1>Relay Pumping Pre-plan</h1><p>Pilot v0.26 &middot; Planning aid only. Verify on site.</p></div>
       <button type="button" id="btnSettings" aria-label="Settings" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37c1 .608 2.296.07 2.572-1.065"/><circle cx="12" cy="12" r="3"/></svg></button></div>
     <div id="setView">
       <div class="bk"><button type="button" id="btnSettingsBack">&larr; Back to the plan</button><span>Settings</span></div>
@@ -307,6 +312,7 @@ body.card #profile{height:1.47in}
         <li>Forward lay: each engine starts at the source end of its section and lays hose to its position.</li>
         <li>Ground heights: USGS 3DEP LiDAR, 1 metre grid, read every 25 ft.</li>
         <li>Hydrants: Westchester County GIS, dated October 2015, and Town of Greenburgh, 2026. The data has no flow values.</li>
+        <li>Water mains: Town of Yorktown data, read live when the layer is on. Yorktown only. Line positions are approximate. No flow value.</li>
         <li>Not included: the flow the water source can give, appliance loss, and attack line pressures.</li>
       </ul>
       </div>
@@ -733,6 +739,77 @@ if (typeof module !== 'undefined') module.exports = RelayCore;
     });
   }
   map.on('moveend', drawHydrants);
+  // v0.26: water mains from the Town of Yorktown, read live (GET only) when the layer is on, at zoom 16 or closer.
+  // mainsData keeps the last answer and the padded box it covers. mainsReq drops an answer that a newer request replaced.
+  var MAINS_URL = 'https://services3.arcgis.com/eV8mfscEDwBdWYoS/arcgis/rest/services/Water_Utilities/FeatureServer/27/query';
+  var mainsLayer = L.layerGroup(), mainsData = null, mainsReq = 0, mainsWas = false;
+  var MAINS_KEY = '<span class="wk"><i style="height:2.5px"></i>6 in or less<br><i style="height:4px"></i>8 in<br><i style="height:5.5px"></i>10 to 12 in<br><i style="height:7px"></i>16 in or more</span>';
+  function mainW(s) { return s >= 16 ? 7 : s >= 10 ? 5.5 : s >= 8 ? 4 : 2.5; }
+  function paintMains() {
+    mainsLayer.clearLayers();
+    if (!mainsData) return;
+    var L2 = mainsData.lines, pt = function (c) { return map.latLngToLayerPoint(c); };
+    L2.forEach(function (m) { L.polyline(m.ll, { color: '#fff', weight: mainW(m.s) + 3, opacity: 0.9, interactive: false }).addTo(mainsLayer); });
+    L2.forEach(function (m) { L.polyline(m.ll, { color: '#0a7d8c', weight: mainW(m.s), dashArray: m.s ? null : '6 6', interactive: false }).addTo(mainsLayer); });
+    if (map.getZoom() < 17) return;
+    L2.forEach(function (m) { // one size label at the middle of each line that is longer than 110 px
+      if (!m.s) return;
+      var px = 0, i, a, b, d, t;
+      for (i = 1; i < m.ll.length; i++) px += pt(m.ll[i]).distanceTo(pt(m.ll[i - 1]));
+      if (px <= 110) return;
+      t = px / 2; a = pt(m.ll[0]);
+      for (i = 1; i < m.ll.length; i++) {
+        b = pt(m.ll[i]); d = a.distanceTo(b);
+        if (t <= d) { L.marker(map.layerPointToLatLng(a.add(b.subtract(a).multiplyBy(t / d))), { interactive: false, keyboard: false, icon: L.divIcon({ className: '', html: '<div class="wl">' + m.s + ' in</div>', iconSize: [0, 0] }) }).addTo(mainsLayer); return; }
+        t -= d; a = b;
+      }
+    });
+  }
+  async function loadMains(box, token) {
+    var feats = [];
+    try {
+      for (var page = 0; page < 5; page++) {
+        var r = await fetchT(MAINS_URL + '?' + new URLSearchParams({ where: '1=1', geometry: [box.getWest(), box.getSouth(), box.getEast(), box.getNorth()].join(','), geometryType: 'esriGeometryEnvelope',
+          inSR: 4326, outSR: 4326, spatialRel: 'esriSpatialRelIntersects', outFields: 'SIZE,MATERIAL,STREET', returnGeometry: true, resultOffset: feats.length, f: 'json' }), null, 15000);
+        var d = await r.json();
+        if (!r.ok || !d.features) throw new Error('the main query failed');
+        feats = feats.concat(d.features);
+        if (!d.exceededTransferLimit || !d.features.length) break;
+      }
+    } catch (e) {
+      if (token !== mainsReq) return;
+      mainsData = null; paintMains(); setStatus('The water main data did not answer. The map shows no mains.', 'err'); return;
+    }
+    if (token !== mainsReq) return;
+    var lines = [];
+    feats.forEach(function (f) {
+      var a = f.attributes || {};
+      ((f.geometry && f.geometry.paths) || []).forEach(function (p) { lines.push({ ll: p.map(function (c) { return [c[1], c[0]]; }), s: +a.SIZE || 0, mat: a.MATERIAL, st: a.STREET }); });
+    });
+    mainsData = { box: box, lines: lines }; paintMains();
+  }
+  function drawMains() {
+    if (!map.hasLayer(mainsLayer) || map.getZoom() < 16) { mainsReq++; mainsData = null; mainsLayer.clearLayers(); return; }
+    var pb = map.getBounds().pad(0.2);
+    paintMains();
+    if (!mainsData || !mainsData.box.contains(pb)) loadMains(pb, ++mainsReq);
+  }
+  mainsLayer.on('add remove', drawMains); map.on('moveend', drawMains);
+  // A click within 8 px of a main gives a popup. The hydrant popup comes first.
+  function mainPopup(latlng) {
+    if (!mainsData || !map.hasLayer(mainsLayer)) return;
+    var p = map.latLngToContainerPoint(latlng), best = null, bd = 8;
+    mainsData.lines.forEach(function (m) {
+      for (var i = 1; i < m.ll.length; i++) {
+        var d = L.LineUtil.pointToSegmentDistance(p, map.latLngToContainerPoint(m.ll[i - 1]), map.latLngToContainerPoint(m.ll[i]));
+        if (d <= bd) { bd = d; best = m; }
+      }
+    });
+    if (!best) return;
+    var mat = { CI: 'Cast iron', DIP: 'Ductile iron', 'Ductile Iron': 'Ductile iron' }[best.mat] || (!best.mat || best.mat === 'UNKNOWN' ? 'Material not on record' : String(best.mat));
+    L.popup().setLatLng(latlng).setContent('<b>' + (best.s ? 'Water main, ' + esc(best.s) + ' in' : 'Water main, size not on record') + '</b><br>' + esc(mat) + '.' + (best.st && String(best.st).trim() ? ' ' + esc(titleCase(String(best.st).trim())) + '.' : '') +
+      '<br>Town of Yorktown data, 2026.<br>The line position is approximate.<br>No flow value.').openOn(map);
+  }
   // user: true when the user changed the choice; fit: move the map to the district
   var MIN_HYD = 50; // below this count the page warns about the county list
   var PHONE = window.matchMedia('(max-width:900px)').matches; // read once at load
@@ -762,7 +839,7 @@ if (typeof module !== 'undefined') module.exports = RelayCore;
     var bb = district ? districtLayer.getBounds() : L.geoJSON({ type: 'FeatureCollection', features: districts }).getBounds();
     hIn = hydrants.map(function (h) { return !!district && bb.contains([h[1], h[0]]) && RelayCore.pointInPolygon(h[0], h[1], district.geometry); });
     if (ctl) ctl.remove();
-    var ov = {}; ov[(district ? district.properties.name : 'District') + ' line'] = districtLayer; ov['Hydrants (county and town data)'] = hydrantLayer; ov['Contours, 2 ft (zoom in close)'] = contours; ov['Driveways and buildings'] = plani;
+    var ov = {}; ov[(district ? district.properties.name : 'District') + ' line'] = districtLayer; ov['Hydrants (county and town data)'] = hydrantLayer; ov['Water mains (Yorktown, zoom in)' + MAINS_KEY] = mainsLayer; ov['Contours, 2 ft (zoom in close)'] = contours; ov['Driveways and buildings'] = plani;
     ctl = L.control.layers(bases, ov, { collapsed: false, position: 'topright' }).addTo(map); layerUi();
     $('setDistrict').value = district ? district.properties.id : '';
     $('geoText').placeholder = district ? 'Street address in ' + district.properties.name : 'Street address';
@@ -817,6 +894,7 @@ if (typeof module !== 'undefined') module.exports = RelayCore;
     if (awaitSrc) { awaitSrc = false; roadDraft(found, ++geoToken, { lat: e.latlng.lat, lng: e.latlng.lng }); return; }
     var h = nearestHydrant(e.latlng, 10);
     if (h) L.popup().setLatLng([h[1], h[0]]).setContent('<b>Hydrant ' + esc(h[2] || '(no number)') + '</b><br>' + (h[3] === 'TOG' ? 'Town of Greenburgh data, 2026.<br>No flow value.' : 'District code: ' + esc(h[3]) + '<br>County data, 2015. No flow value.')).openOn(map);
+    else mainPopup(e.latlng);
   });
 
   /* ---------- map undo: one level, not while tracing ---------- */
@@ -1254,6 +1332,9 @@ if (typeof module !== 'undefined') module.exports = RelayCore;
     if (!on && cardPrevFlow) { state.flow = cardPrevFlow; cardPrevFlow = 0; }
     document.body.classList.toggle('card', on);
     if (on) map.removeLayer(vertexGroup); else vertexGroup.addTo(map);
+    // v0.26: the card never shows the water mains. The planner gets them back.
+    if (on && map.hasLayer(mainsLayer)) { mainsWas = true; map.removeLayer(mainsLayer); }
+    if (!on && mainsWas) { mainsWas = false; mainsLayer.addTo(map); }
     render();
     // Keep the card on one letter page: 10.1 in of content at 96 px per inch. A long table makes the map shorter, down to 1.8 in.
     $('map').style.height = '';
@@ -1523,7 +1604,7 @@ if (typeof module !== 'undefined') module.exports = RelayCore;
   // v0.24: the page always starts empty. This line removes the work that an older version saved in this browser.
   try { localStorage.removeItem(STORE); } catch (e) { /* storage is optional */ }
   showDefaults();
-  window.__relay = { state: state, map: map, cardFileName: cardFileName, found: function () { return found; } };
+  window.__relay = { state: state, map: map, mains: mainsLayer, cardFileName: cardFileName, found: function () { return found; } };
 })();
 </script>
 </body>

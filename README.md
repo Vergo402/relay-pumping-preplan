@@ -1,6 +1,6 @@
 # Relay Pumping Pre-plan
 
-This tool is an aid to plan a long supply hose lay with relay engines. It is pilot v0.25. No field check is done yet.
+This tool is an aid to plan a long supply hose lay with relay engines. It is pilot v0.26. No field check is done yet.
 
 Live page: https://vergo402.github.io/relay-pumping-preplan/
 

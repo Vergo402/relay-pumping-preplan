@@ -25,6 +25,12 @@ ROAD = [[C[1], C[0]], [C[1]+0.00237, C[0]], [C[1]+0.00237, C[0]+0.003], [C[1]+0.
 # ADDR2 is about 110 ft from the road end, so the draft keeps the address point. ADDR_SHORT is about 36 ft from the road end.
 ADDR2 = (C[0]+0.0033, C[1]+0.0035)
 ADDR_SHORT = (C[0]+0.0031, C[1]+0.0035)
+# v0.26: four stand-in water mains near C: size 8 east-west, size 6 north-south through the hydrant T-101, size 12 east-west, size 0 east-west.
+MAINS = [({'SIZE':8,'MATERIAL':'DIP','STREET':'TEST AVE'}, [[C[1]-0.0015, C[0]+0.0010], [C[1]+0.0015, C[0]+0.0010]]),
+         ({'SIZE':6,'MATERIAL':'CI','STREET':'HILL ST'}, [[C[1], C[0]-0.0015], [C[1], C[0]+0.0015]]),
+         ({'SIZE':12,'MATERIAL':'CI','STREET':'UNDERHILL AVE'}, [[C[1]-0.0015, C[0]-0.0010], [C[1]+0.0015, C[0]-0.0010]]),
+         ({'SIZE':0,'MATERIAL':'UNKNOWN','STREET':' '}, [[C[1]-0.0015, C[0]-0.0025], [C[1]+0.0015, C[0]-0.0025]])]
+GATE['mains'] = None; GATE['mainsReq'] = []
 def handle(route):
     req = route.request; u = req.url
     if 'getSamples' in u:
@@ -35,6 +41,10 @@ def handle(route):
         route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps({'candidates':[{'address':'100 TEST HILL RD, YORKTOWN HEIGHTS, NY, 10598','location':{'x':GATE['addr'][1],'y':GATE['addr'][0]},'score':100}]}))
     elif 'MappingWestchesterCounty_Roads/MapServer/11/query' in u and GATE['roads']:
         route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps({'features':[{'attributes':{'ST_NM_PREF':' ','ST_NM_BASE':'TEST HILL','ST_NM_SUFF':' ','ST_TYP_AFT':'RD'},'geometry':{'paths':[GATE['road'] or ROAD]}}]}))
+    elif 'services3.arcgis.com' in u and '/FeatureServer/27/query' in u:
+        GATE['mainsReq'].append((req.method, u))
+        if GATE['mains'] == 'fail': route.fulfill(status=500, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body='{}')
+        else: route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps({'features':[{'attributes':a,'geometry':{'paths':[pa]}} for a, pa in MAINS]}))
     elif '/tile/' in u or '/export' in u: route.fulfill(status=200, content_type='image/png', body=PNG)
     elif u.startswith('file:'): route.continue_()
     else: route.abort()
@@ -495,7 +505,7 @@ with sync_playwright() as p:
     e10 = len(errors)
     GATE['roads'] = False; GATE['addr'] = C
     t10 = fresh(); load(t10)
-    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.15', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.25' in t10.inner_text('.brand'))
+    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.15', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.26' in t10.inner_text('.brand'))
     ok('v0.19: the name is Relay Pumping Pre-plan in the tab and the header, and the page text does not say YHFD', t10.title()=='Relay Pumping Pre-plan' and t10.inner_text('.brand h1')=='Relay Pumping Pre-plan' and 'YHFD' not in t10.evaluate("document.getElementById('side').textContent + document.getElementById('cardHead').textContent"), t10.title())
     ok('v0.16: the status line lists five values (no district)', t10.inner_text('#defaultsStatus')=='Defaults in use: built-in (5 inch, 185 PSI, 20 PSI, 10%, 1,000 ft).' and len(t10.inner_text('#defaultsStatus').split('(')[1].split(', '))==5, t10.inner_text('#defaultsStatus'))
     to_set(t10); rules = t10.inner_text('#setView ul')
@@ -774,7 +784,7 @@ with sync_playwright() as p:
     stacked = len({round(b[0]) for b in boxes})==1 and len({round(b[1]) for b in boxes})==1 and all(boxes[i][3] <= boxes[i+1][2] for i in range(2))
     # proof: fails when the buttons sit in one row (same top, different left), or when the rules list is closed or has a different count
     ok('v0.17 b: gear click: Settings view shows Back, My defaults (three buttons stacked, same left edge and width), the status line, and the open rules list of 12 items; planner sections are hidden; aria-pressed true; focus on Back',
-       g.evaluate(VIS, '#btnSettingsBack') and g.text_content('#setView h2')=='My defaults' and stacked and g.evaluate(VIS, '#defaultsStatus') and g.evaluate(VIS, '#setView ul') and g.locator('#setView ul li').count()==12 and g.evaluate("document.querySelector('#setView details')")==None
+       g.evaluate(VIS, '#btnSettingsBack') and g.text_content('#setView h2')=='My defaults' and stacked and g.evaluate(VIS, '#defaultsStatus') and g.evaluate(VIS, '#setView ul') and g.locator('#setView ul li').count()==13 and g.evaluate("document.querySelector('#setView details')")==None
        and not any(g.evaluate(VIS, x) for x in ('#side .sec[data-k=dist]', '#btnCard', '#status', '#results', '#planNotes')) and g.evaluate(PRESS)=='true' and g.evaluate(ACT)=='btnSettingsBack' and g.evaluate("document.getElementById('side').scrollTop")==0 and g.evaluate(VIS, '.brand'), (boxes, g.evaluate(ACT)))
     g.focus('#btnSettingsBack'); tabs = []
     for _ in range(8): g.keyboard.press('Tab'); tabs.append(g.evaluate("(() => { const a=document.activeElement, s=a.closest('#side'); return s ? (a.closest('#setView, .brand') ? 'ok' : 'planner:' + a.id) : 'outside'; })()"))
@@ -871,7 +881,7 @@ with sync_playwright() as p:
     ans23[0] = '{"ok":false,"why":"limit"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400)
     ok('v0.23: at the daily limit the page says to send again tomorrow', 'maximum number of reports for today. Send again tomorrow. Your text is still here.' in r23.inner_text('#repBad'), r23.inner_text('#repBad'))
     ans23[0] = '{"ok":true,"number":14,"url":"https://github.com/Vergo402/relay-pumping-preplan/issues/14"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400); g23 = r23.evaluate(REP); body23 = json.loads(sent23[-1])
-    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.25','') and 'Chrome' in body23['browser'], body23)
+    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.26','') and 'Chrome' in body23['browser'], body23)
     ok('v0.23: a good send shows the report number and the issue link, and hides the form', g23['ok'] and g23['more'] and not g23['form'] and r23.inner_text('#repOk').startswith('✓ Sent. Report number 14.') and r23.get_attribute('#repLink','href')=='https://github.com/Vergo402/relay-pumping-preplan/issues/14' and r23.evaluate("document.activeElement.id")=='btnRepMore', (g23, r23.inner_text('#repOk')))
     r23.click('#btnRepMore'); m23 = r23.evaluate(REP)
     ok('v0.23: Send one more gives an empty form again', m23['form'] and not (m23['ok'] or m23['bad'] or m23['alt']) and m23['text']=='' and m23['count']=='0 of 1,000' and m23['send']=='Send report', m23)
@@ -907,6 +917,51 @@ with sync_playwright() as p:
     m25.tap('.lx'); m25.wait_for_timeout(300); r25 = m25.evaluate(LYR)
     ok('v0.25: on a touch phone the list starts closed, a tap on the layers button opens it, and a tap on the close button closes it', (p25['open'], q25['open'], r25['open'])==(False, True, False) and p25['tSize']==[44,44], (p25, q25, r25))
     tc.close()
+    # ---- v0.26: the Water mains overlay ----
+    e26 = len(errors); w = fresh(); load(w); w.evaluate('window.__relay.map.setView([%f,%f],17,{animate:false})' % C); w.wait_for_timeout(500)
+    WM = "(() => { const L2 = [...document.querySelectorAll('.leaflet-control-layers-overlays label')], l = L2.filter(x => x.innerText.includes('Water mains'))[0], r = window.__relay, ln = r.mains.getLayers().filter(y => y instanceof L.Polyline);" \
+         " return {labels: L2.map(x => x.innerText.split('\\n')[0].trim()), on: l && l.querySelector('input').checked, key: l && [...l.querySelectorAll('.wk')].map(k => getComputedStyle(k).display), keyText: l && l.querySelector('.wk').innerText, lines: ln.length, wl: [...document.querySelectorAll('.wl')].map(x => x.textContent), pop: document.querySelector('.leaflet-popup-content') ? document.querySelector('.leaflet-popup-content').innerHTML : null, st: document.getElementById('status').textContent, onMap: r.map.hasLayer(r.mains)}; })()"
+    m0 = w.evaluate(WM); lab = m0['labels']
+    ok('v0.26: the Water mains entry follows Hydrants and is off at the start, with no legend', lab.index('Water mains (Yorktown, zoom in)')==lab.index('Hydrants (county and town data)')+1 and not m0['on'] and m0['key']==['none'] and m0['lines']==0, m0)
+    ok('v0.26: no request goes to the town server before the overlay is on', len(GATE['mainsReq'])==0, GATE['mainsReq'])
+    w.locator('.leaflet-control-layers-overlays label', has_text='Water mains').locator('input').check(); w.wait_for_timeout(700); m1 = w.evaluate(WM)
+    ok('v0.26: on at zoom 17 gives one GET query to FeatureServer/27 and four mains (casing and line each)', len(GATE['mainsReq'])==1 and GATE['mainsReq'][0][0]=='GET' and '/FeatureServer/27/query?' in GATE['mainsReq'][0][1] and 'outFields=SIZE%2CMATERIAL%2CSTREET' in GATE['mainsReq'][0][1] and m1['lines']==8, (GATE['mainsReq'], m1['lines']))
+    ok('v0.26: the legend shows with four lines and its texts', m1['key']==['block'] and m1['keyText'].split('\n')==['6 in or less','8 in','10 to 12 in','16 in or more'], m1['keyText'])
+    ok('v0.26: at zoom 17 the labels 6 in, 8 in, and 12 in exist; the size 0 line has none', sorted(m1['wl'])==['12 in','6 in','8 in'], m1['wl'])
+    MP = "([dx, dy, lat, lng]) => { const m = window.__relay.map, p = m.latLngToContainerPoint([lat, lng]), b = m.getContainer().getBoundingClientRect(); return [b.left + p.x + dx, b.top + p.y + dy]; }"
+    def click_at(q, dx, dy, lat, lng):
+        xy = q.evaluate(MP, [dx, dy, lat, lng]); q.mouse.click(xy[0], xy[1]); q.wait_for_timeout(300)
+    click_at(w, 0, 0, C[0]-0.0010, C[1]-0.0010)
+    ok('v0.26: a click on a main opens the popup with the exact text', w.evaluate(WM)['pop']=='<b>Water main, 12 in</b><br>Cast iron. Underhill Ave.<br>Town of Yorktown data, 2026.<br>The line position is approximate.<br>No flow value.', w.evaluate(WM)['pop'])
+    click_at(w, 0, 0, C[0]-0.0025, C[1]-0.0010)
+    ok('v0.26: a main with no size and no material gives the not-on-record text and no street', w.evaluate(WM)['pop']=='<b>Water main, size not on record</b><br>Material not on record.<br>Town of Yorktown data, 2026.<br>The line position is approximate.<br>No flow value.', w.evaluate(WM)['pop'])
+    click_at(w, 0, 0, C[0], C[1])
+    ok('v0.26: a click on a hydrant that lies on a main opens the hydrant popup', w.evaluate(WM)['pop'].startswith('<b>Hydrant T-101</b>'), w.evaluate(WM)['pop'])
+    click_at(w, 0, 0, C[0]-0.0005, C[1]+0.0007)
+    ok('v0.26: a click far from a main closes the popup and opens none', w.locator('.leaflet-popup').count()==0, w.evaluate(WM)['pop'])
+    w.evaluate('window.__relay.map.setZoom(16,{animate:false})'); w.wait_for_timeout(500); m2 = w.evaluate(WM); n26 = len(GATE['mainsReq'])
+    ok('v0.26: at zoom 16 the mains stay with no labels; the wider view needs one more request', m2['lines']==8 and m2['wl']==[] and n26==2, (m2['lines'], m2['wl'], n26))
+    w.evaluate('window.__relay.map.setZoom(15,{animate:false})'); w.wait_for_timeout(500); m3 = w.evaluate(WM)
+    ok('v0.26: at zoom 15 the mains clear and no request goes out', m3['lines']==0 and m3['wl']==[] and len(GATE['mainsReq'])==n26, (m3['lines'], len(GATE['mainsReq']), n26))
+    GATE['mains'] = 'fail'; w.evaluate('window.__relay.map.setView([%f,%f],17,{animate:false})' % C); w.wait_for_timeout(700); m4 = w.evaluate(WM)
+    ok('v0.26: a server failure shows no mains and the message in the status', m4['lines']==0 and m4['st']=='The water main data did not answer. The map shows no mains.', (m4['lines'], m4['st']))
+    open_sec(w, 'addr'); w.fill('#planName', 'Mains test'); w.wait_for_timeout(100)
+    GATE['mains'] = None; w.evaluate('window.__relay.map.panBy([700,0],{animate:false})'); w.wait_for_timeout(700)
+    ok('v0.26: after the failure the page works and a map move tries again', w.evaluate("document.getElementById('planName').value")=='Mains test' and w.evaluate(WM)['lines']==8, w.evaluate(WM)['lines'])
+    w.evaluate('window.__relay.map.setView([%f,%f],17,{animate:false})' % C); w.wait_for_timeout(600)
+    box = w.locator('#map').bounding_box(); cx, cy = box['x']+box['width']/2, box['y']+box['height']/2
+    open_sec(w, 'lay'); w.select_option('#sourceType', 'Hydrant'); w.click('#layFwd'); open_sec(w, 'route'); named(w); w.click('#btnDraw')
+    for dx,dy in UP: w.mouse.click(cx+dx, cy+dy); w.wait_for_timeout(100)
+    ok('v0.26: during a manual draw a click near a main adds a point and opens no popup', w.evaluate('window.__relay.state.points.length')==len(UP) and w.locator('.leaflet-popup').count()==0, w.evaluate('window.__relay.state.points.length'))
+    open_sec(w, 'route'); w.click('#btnFinish'); w.wait_for_selector('#flowTable', timeout=8000); w.click('#btnCard'); w.wait_for_timeout(700); m5 = w.evaluate(WM)
+    ok('v0.26: the card view shows no mains and no labels', m5['lines']==0 and m5['wl']==[] and not m5['onMap'], m5)
+    w.click('#btnBack'); w.wait_for_timeout(900); m6 = w.evaluate(WM)
+    ok('v0.26: back in the planner the mains return, still on', m6['onMap'] and m6['on'] and m6['lines']>0, m6)
+    pick(w, '226'); m7 = w.evaluate(WM)
+    ok('v0.26: a district change keeps the entry on and the legend shown', m7['on'] and m7['key']==['block'] and m7['onMap'], m7)
+    w.locator('.leaflet-control-layers-overlays label', has_text='Water mains').locator('input').uncheck(); w.wait_for_timeout(300)
+    ok('v0.26: off again clears the mains and hides the legend', w.evaluate(WM)['lines']==0 and w.evaluate(WM)['key']==['none'], w.evaluate(WM))
+    ok('no page errors in the v0.26 phase', not [e for e in errors[e26:] if 'Failed to load resource' not in e], errors[e26:][:3])
     ok('no page errors in the v0.14 phase', not [e for e in errors[e14:] if 'Failed to load resource' not in e], errors[e14:][:3])
     ok('no page errors in the v0.13 phase', not [e for e in errors[e13:] if 'Failed to load resource' not in e], errors[e13:][:3])
     ok('no page errors in the v0.4 phase', not [e for e in errors[e0:] if 'Failed to load resource' not in e], errors[e0:][:3])
