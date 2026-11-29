@@ -270,7 +270,7 @@ body.card #profile{height:1.47in}
   <button class="btn" id="btnPrint">Print card</button><button class="btn" id="btnBack">Back to planner</button></div>
 <div id="app">
   <aside id="side">
-    <div class="brand"><div><h1>Relay Pumping Pre-plan</h1><p>Pilot v0.26 &middot; Planning aid only. Verify on site.</p></div>
+    <div class="brand"><div><h1>Relay Pumping Pre-plan</h1><p>Pilot v0.27 &middot; Planning aid only. Verify on site.</p></div>
       <button type="button" id="btnSettings" aria-label="Settings" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37c1 .608 2.296.07 2.572-1.065"/><circle cx="12" cy="12" r="3"/></svg></button></div>
     <div id="setView">
       <div class="bk"><button type="button" id="btnSettingsBack">&larr; Back to the plan</button><span>Settings</span></div>
@@ -312,7 +312,7 @@ body.card #profile{height:1.47in}
         <li>Forward lay: each engine starts at the source end of its section and lays hose to its position.</li>
         <li>Ground heights: USGS 3DEP LiDAR, 1 metre grid, read every 25 ft.</li>
         <li>Hydrants: Westchester County GIS, dated October 2015, and Town of Greenburgh, 2026. The data has no flow values.</li>
-        <li>Water mains: Town of Yorktown data, read live when the layer is on. Yorktown only. Line positions are approximate. No flow value.</li>
+        <li>Water mains: town, city, and village data, read live when the layer is on. Ten places: Yorktown, Cortlandt, Montrose, Somers, Greenburgh, Yonkers, Bronxville, Tuckahoe, Rye Brook, Sleepy Hollow. Line positions are approximate. No flow value.</li>
         <li>Not included: the flow the water source can give, appliance loss, and attack line pressures.</li>
       </ul>
       </div>
@@ -739,9 +739,22 @@ if (typeof module !== 'undefined') module.exports = RelayCore;
     });
   }
   map.on('moveend', drawHydrants);
-  // v0.26: water mains from the Town of Yorktown, read live (GET only) when the layer is on, at zoom 16 or closer.
-  // mainsData keeps the last answer and the padded box it covers. mainsReq drops an answer that a newer request replaced.
-  var MAINS_URL = 'https://services3.arcgis.com/eV8mfscEDwBdWYoS/arcgis/rest/services/Water_Utilities/FeatureServer/27/query';
+  // v0.27: water mains from ten owners, read live (GET only) when the layer is on, at zoom 16 or closer.
+  // Each row: owner o, year y, query url u, box b [xmin,ymin,xmax,ymax], size field s, street field st, material field mt, size codes that mean unknown unk.
+  // Only the rows whose box meets the map view are read. The layers list edit rights, so never send anything but GET.
+  var CG = 'https://services5.arcgis.com/yWYtDThxtLNaVNij/arcgis/rest/services/CortlandtGCX/FeatureServer/';
+  var MAINS_SRC = [
+    { o: 'Town of Yorktown', y: 2026, u: 'https://services3.arcgis.com/eV8mfscEDwBdWYoS/arcgis/rest/services/Water_Utilities/FeatureServer/27/query', b: [-73.8830, 41.2075, -73.7547, 41.3418], s: 'SIZE', st: 'STREET', mt: 'MATERIAL' },
+    { o: 'Town of Cortlandt', y: 2026, u: CG + '200/query', b: [-73.9656, 41.2241, -73.851, 41.3339], s: 'SIZE', st: 'STREET', mt: 'MATERIAL' },
+    { o: 'Montrose', y: 2026, u: CG + '231/query', b: [-73.95, 41.2314, -73.883, 41.3004], s: 'SIZE', st: 'STREET' },
+    { o: 'Town of Somers', y: 2026, u: CG + '239/query', b: [-73.78, 41.2862, -73.7346, 41.3453], s: 'SIZE', st: 'STREET', mt: 'MATERIAL' },
+    { o: 'City of Yonkers', y: 2026, u: 'https://services1.arcgis.com/gBhxGcfCoIWU5257/arcgis/rest/services/COY_Mains/FeatureServer/0/query', b: [-73.9088, 40.9008, -73.8115, 40.9882], s: 'size_', st: 'street', mt: 'material' },
+    { o: 'Village of Bronxville', y: 2026, u: 'https://services8.arcgis.com/cydVXYXztEdlgw0r/arcgis/rest/services/BronxvilleWater/FeatureServer/4/query', b: [-73.8382, 40.9308, -73.8127, 40.9499], s: 'DIAMETER', mt: 'MATERIAL' },
+    { o: 'Village of Tuckahoe', y: 2025, u: 'https://services3.arcgis.com/8CZvADHo6rCH0fpn/arcgis/rest/services/Clip_OutFeatureClass_UnitedWater_Data_wPressurizedMain/FeatureServer/0/query', b: [-73.8333, 40.9443, -73.8135, 40.9633], s: 'DIAMETER', mt: 'MATERIAL' },
+    { o: 'Village of Rye Brook', y: 2026, u: 'https://services8.arcgis.com/wc0wvSiqO1hlkyyA/arcgis/rest/services/Water_System/FeatureServer/4/query', b: [-73.6967, 40.9946, -73.666, 41.0578], s: 'DIAMETER', mt: 'MATERIAL' },
+    { o: 'Village of Sleepy Hollow', y: 2025, u: 'https://services6.arcgis.com/JhVPa5hvkXQxx863/arcgis/rest/services/NEW_Water_Mains1125/FeatureServer/0/query', b: [-73.8695, 41.0804, -73.837, 41.1089], s: 'Layer' },
+    { o: 'Town of Greenburgh', y: 2026, u: 'https://services5.arcgis.com/7CI4QzLwCwxDf9WB/arcgis/rest/services/WaterDistributionSystem_V3/FeatureServer/51/query', b: [-73.8511, 40.9854, -73.7744, 41.0796], s: 'diameter', unk: [0, 5] }
+  ];
   var mainsLayer = L.layerGroup(), mainsData = null, mainsReq = 0, mainsWas = false;
   var MAINS_KEY = '<span class="wk"><i style="height:2.5px"></i>6 in or less<br><i style="height:4px"></i>8 in<br><i style="height:5.5px"></i>10 to 12 in<br><i style="height:7px"></i>16 in or more</span>';
   function mainW(s) { return s >= 16 ? 7 : s >= 10 ? 5.5 : s >= 8 ? 4 : 2.5; }
@@ -765,28 +778,35 @@ if (typeof module !== 'undefined') module.exports = RelayCore;
       }
     });
   }
-  async function loadMains(box, token) {
-    var feats = [];
-    try {
-      for (var page = 0; page < 5; page++) {
-        var r = await fetchT(MAINS_URL + '?' + new URLSearchParams({ where: '1=1', geometry: [box.getWest(), box.getSouth(), box.getEast(), box.getNorth()].join(','), geometryType: 'esriGeometryEnvelope',
-          inSR: 4326, outSR: 4326, spatialRel: 'esriSpatialRelIntersects', outFields: 'SIZE,MATERIAL,STREET', returnGeometry: true, resultOffset: feats.length, f: 'json' }), null, 15000);
-        var d = await r.json();
-        if (!r.ok || !d.features) throw new Error('the main query failed');
-        feats = feats.concat(d.features);
-        if (!d.exceededTransferLimit || !d.features.length) break;
-      }
-    } catch (e) {
-      if (token !== mainsReq) return;
-      mainsData = null; paintMains(); setStatus('The water main data did not answer. The map shows no mains.', 'err'); return;
+  // Size: a number, or the digits in a text. Anything else gives 0, the "size unknown" style.
+  function mainSize(v, src) {
+    var m = String(v == null ? '' : v).match(/\d+(\.\d+)?/), n = m ? +m[0] : 0;
+    return isFinite(n) && n > 0 && !(src.unk && src.unk.indexOf(n) >= 0) ? n : 0;
+  }
+  async function readMains(src, box) {
+    var feats = [], f = [src.s, src.mt, src.st].filter(Boolean).join(',');
+    for (var page = 0; page < 5; page++) {
+      var r = await fetchT(src.u + '?' + new URLSearchParams({ where: '1=1', geometry: [box.getWest(), box.getSouth(), box.getEast(), box.getNorth()].join(','), geometryType: 'esriGeometryEnvelope',
+        inSR: 4326, outSR: 4326, spatialRel: 'esriSpatialRelIntersects', outFields: f, returnGeometry: true, resultOffset: feats.length, f: 'json' }), null, 15000);
+      var d = await r.json();
+      if (!r.ok || !d.features) throw new Error('the main query failed');
+      feats = feats.concat(d.features);
+      if (!d.exceededTransferLimit || !d.features.length) break;
     }
-    if (token !== mainsReq) return;
     var lines = [];
-    feats.forEach(function (f) {
-      var a = f.attributes || {};
-      ((f.geometry && f.geometry.paths) || []).forEach(function (p) { lines.push({ ll: p.map(function (c) { return [c[1], c[0]]; }), s: +a.SIZE || 0, mat: a.MATERIAL, st: a.STREET }); });
+    feats.forEach(function (ft) {
+      var a = ft.attributes || {};
+      ((ft.geometry && ft.geometry.paths) || []).forEach(function (p) { lines.push({ ll: p.map(function (c) { return [c[1], c[0]]; }), s: mainSize(a[src.s], src), mat: src.mt ? a[src.mt] : null, st: src.st ? a[src.st] : null, src: src }); });
     });
-    mainsData = { box: box, lines: lines }; paintMains();
+    return lines;
+  }
+  async function loadMains(box, token) {
+    var use = MAINS_SRC.filter(function (x) { return L.latLngBounds([x.b[1], x.b[0]], [x.b[3], x.b[2]]).intersects(box); }), bad = false;
+    var got = await Promise.all(use.map(function (x) { return readMains(x, box).catch(function () { bad = true; return []; }); }));
+    if (token !== mainsReq) return;
+    // After a failure the cached box is empty, so the next map move tries again.
+    mainsData = { box: bad ? L.latLngBounds([0, 0], [0, 0]) : box, lines: [].concat.apply([], got) }; paintMains();
+    if (bad) setStatus('The water main data did not answer. The map shows no mains.', 'err');
   }
   function drawMains() {
     if (!map.hasLayer(mainsLayer) || map.getZoom() < 16) { mainsReq++; mainsData = null; mainsLayer.clearLayers(); return; }
@@ -806,9 +826,10 @@ if (typeof module !== 'undefined') module.exports = RelayCore;
       }
     });
     if (!best) return;
-    var mat = { CI: 'Cast iron', DIP: 'Ductile iron', 'Ductile Iron': 'Ductile iron' }[best.mat] || (!best.mat || best.mat === 'UNKNOWN' ? 'Material not on record' : String(best.mat));
-    L.popup().setLatLng(latlng).setContent('<b>' + (best.s ? 'Water main, ' + esc(best.s) + ' in' : 'Water main, size not on record') + '</b><br>' + esc(mat) + '.' + (best.st && String(best.st).trim() ? ' ' + esc(titleCase(String(best.st).trim())) + '.' : '') +
-      '<br>Town of Yorktown data, 2026.<br>The line position is approximate.<br>No flow value.').openOn(map);
+    var m = typeof best.mat === 'string' ? best.mat.trim() : '', mat = !m || /^unknown$/i.test(m) ? '' : ({ CI: 'Cast iron', DIP: 'Ductile iron', 'Ductile Iron': 'Ductile iron' }[m] || m) + '.',
+      st = best.st && typeof best.st === 'string' && best.st.trim() ? titleCase(best.st.trim()) + '.' : '', l2 = [mat, st].filter(Boolean).map(esc).join(' ');
+    L.popup({ autoPanPaddingTopLeft: [56, 10] }).setLatLng(latlng).setContent('<b>' + (best.s ? 'Water main, ' + esc(best.s) + ' in' : 'Water main, size not on record') + '</b>' + (l2 ? '<br>' + l2 : '') +
+      '<br>' + esc(best.src.o) + ' data, ' + best.src.y + '.<br>The line position is approximate.<br>No flow value.').openOn(map);
   }
   // user: true when the user changed the choice; fit: move the map to the district
   var MIN_HYD = 50; // below this count the page warns about the county list
@@ -839,7 +860,7 @@ if (typeof module !== 'undefined') module.exports = RelayCore;
     var bb = district ? districtLayer.getBounds() : L.geoJSON({ type: 'FeatureCollection', features: districts }).getBounds();
     hIn = hydrants.map(function (h) { return !!district && bb.contains([h[1], h[0]]) && RelayCore.pointInPolygon(h[0], h[1], district.geometry); });
     if (ctl) ctl.remove();
-    var ov = {}; ov[(district ? district.properties.name : 'District') + ' line'] = districtLayer; ov['Hydrants (county and town data)'] = hydrantLayer; ov['Water mains (Yorktown, zoom in)' + MAINS_KEY] = mainsLayer; ov['Contours, 2 ft (zoom in close)'] = contours; ov['Driveways and buildings'] = plani;
+    var ov = {}; ov[(district ? district.properties.name : 'District') + ' line'] = districtLayer; ov['Hydrants (county and town data)'] = hydrantLayer; ov['Water mains (zoom in)' + MAINS_KEY] = mainsLayer; ov['Contours, 2 ft (zoom in close)'] = contours; ov['Driveways and buildings'] = plani;
     ctl = L.control.layers(bases, ov, { collapsed: false, position: 'topright' }).addTo(map); layerUi();
     $('setDistrict').value = district ? district.properties.id : '';
     $('geoText').placeholder = district ? 'Street address in ' + district.properties.name : 'Street address';
@@ -893,7 +914,7 @@ if (typeof module !== 'undefined') module.exports = RelayCore;
     if (state.drawing) { addPoint(e.latlng); return; }
     if (awaitSrc) { awaitSrc = false; roadDraft(found, ++geoToken, { lat: e.latlng.lat, lng: e.latlng.lng }); return; }
     var h = nearestHydrant(e.latlng, 10);
-    if (h) L.popup().setLatLng([h[1], h[0]]).setContent('<b>Hydrant ' + esc(h[2] || '(no number)') + '</b><br>' + (h[3] === 'TOG' ? 'Town of Greenburgh data, 2026.<br>No flow value.' : 'District code: ' + esc(h[3]) + '<br>County data, 2015. No flow value.')).openOn(map);
+    if (h) L.popup({ autoPanPaddingTopLeft: [56, 10] }).setLatLng([h[1], h[0]]).setContent('<b>Hydrant ' + esc(h[2] || '(no number)') + '</b><br>' + (h[3] === 'TOG' ? 'Town of Greenburgh data, 2026.<br>No flow value.' : 'District code: ' + esc(h[3]) + '<br>County data, 2015. No flow value.')).openOn(map);
     else mainPopup(e.latlng);
   });
 

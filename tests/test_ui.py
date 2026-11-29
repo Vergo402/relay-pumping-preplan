@@ -30,6 +30,9 @@ MAINS = [({'SIZE':8,'MATERIAL':'DIP','STREET':'TEST AVE'}, [[C[1]-0.0015, C[0]+0
          ({'SIZE':6,'MATERIAL':'CI','STREET':'HILL ST'}, [[C[1], C[0]-0.0015], [C[1], C[0]+0.0015]]),
          ({'SIZE':12,'MATERIAL':'CI','STREET':'UNDERHILL AVE'}, [[C[1]-0.0015, C[0]-0.0010], [C[1]+0.0015, C[0]-0.0010]]),
          ({'SIZE':0,'MATERIAL':'UNKNOWN','STREET':' '}, [[C[1]-0.0015, C[0]-0.0025], [C[1]+0.0015, C[0]-0.0025]])]
+# v0.27: Greenburgh (numeric diameter 10, then 5 = unknown) and Sleepy Hollow (Layer text 'water6'). Both lines run east-west near lat 41.079 and 41.081.
+MAINS2 = {'/51/': [({'diameter':10}, [[-73.8480, 41.0790], [-73.8420, 41.0790]]), ({'diameter':5}, [[-73.8480, 41.0785], [-73.8420, 41.0785]])],
+          'SH': [({'Layer':'water6'}, [[-73.8480, 41.0810], [-73.8420, 41.0810]])]}
 GATE['mains'] = None; GATE['mainsReq'] = []
 def handle(route):
     req = route.request; u = req.url
@@ -41,10 +44,11 @@ def handle(route):
         route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps({'candidates':[{'address':'100 TEST HILL RD, YORKTOWN HEIGHTS, NY, 10598','location':{'x':GATE['addr'][1],'y':GATE['addr'][0]},'score':100}]}))
     elif 'MappingWestchesterCounty_Roads/MapServer/11/query' in u and GATE['roads']:
         route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps({'features':[{'attributes':{'ST_NM_PREF':' ','ST_NM_BASE':'TEST HILL','ST_NM_SUFF':' ','ST_TYP_AFT':'RD'},'geometry':{'paths':[GATE['road'] or ROAD]}}]}))
-    elif 'services3.arcgis.com' in u and '/FeatureServer/27/query' in u:
+    elif re.search(r'(services3\.arcgis\.com/eV8mfscEDwBdWYoS.*FeatureServer/27|services5\.arcgis\.com/7CI4QzLwCwxDf9WB.*FeatureServer/51|services6\.arcgis\.com/JhVPa5hvkXQxx863.*FeatureServer/0|services[0-9]\.arcgis\.com/.*(FeatureServer/(200|231|239|4)|COY_Mains))/query', u):
         GATE['mainsReq'].append((req.method, u))
+        feats = MAINS2['/51/'] if '/FeatureServer/51/' in u else MAINS2['SH'] if 'JhVPa5hvkXQxx863' in u else MAINS if 'eV8mfscEDwBdWYoS' in u else []
         if GATE['mains'] == 'fail': route.fulfill(status=500, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body='{}')
-        else: route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps({'features':[{'attributes':a,'geometry':{'paths':[pa]}} for a, pa in MAINS]}))
+        else: route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps({'features':[{'attributes':a,'geometry':{'paths':[pa]}} for a, pa in feats]}))
     elif '/tile/' in u or '/export' in u: route.fulfill(status=200, content_type='image/png', body=PNG)
     elif u.startswith('file:'): route.continue_()
     else: route.abort()
@@ -505,7 +509,7 @@ with sync_playwright() as p:
     e10 = len(errors)
     GATE['roads'] = False; GATE['addr'] = C
     t10 = fresh(); load(t10)
-    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.15', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.26' in t10.inner_text('.brand'))
+    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.15', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.27' in t10.inner_text('.brand'))
     ok('v0.19: the name is Relay Pumping Pre-plan in the tab and the header, and the page text does not say YHFD', t10.title()=='Relay Pumping Pre-plan' and t10.inner_text('.brand h1')=='Relay Pumping Pre-plan' and 'YHFD' not in t10.evaluate("document.getElementById('side').textContent + document.getElementById('cardHead').textContent"), t10.title())
     ok('v0.16: the status line lists five values (no district)', t10.inner_text('#defaultsStatus')=='Defaults in use: built-in (5 inch, 185 PSI, 20 PSI, 10%, 1,000 ft).' and len(t10.inner_text('#defaultsStatus').split('(')[1].split(', '))==5, t10.inner_text('#defaultsStatus'))
     to_set(t10); rules = t10.inner_text('#setView ul')
@@ -881,7 +885,7 @@ with sync_playwright() as p:
     ans23[0] = '{"ok":false,"why":"limit"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400)
     ok('v0.23: at the daily limit the page says to send again tomorrow', 'maximum number of reports for today. Send again tomorrow. Your text is still here.' in r23.inner_text('#repBad'), r23.inner_text('#repBad'))
     ans23[0] = '{"ok":true,"number":14,"url":"https://github.com/Vergo402/relay-pumping-preplan/issues/14"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400); g23 = r23.evaluate(REP); body23 = json.loads(sent23[-1])
-    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.26','') and 'Chrome' in body23['browser'], body23)
+    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.27','') and 'Chrome' in body23['browser'], body23)
     ok('v0.23: a good send shows the report number and the issue link, and hides the form', g23['ok'] and g23['more'] and not g23['form'] and r23.inner_text('#repOk').startswith('✓ Sent. Report number 14.') and r23.get_attribute('#repLink','href')=='https://github.com/Vergo402/relay-pumping-preplan/issues/14' and r23.evaluate("document.activeElement.id")=='btnRepMore', (g23, r23.inner_text('#repOk')))
     r23.click('#btnRepMore'); m23 = r23.evaluate(REP)
     ok('v0.23: Send one more gives an empty form again', m23['form'] and not (m23['ok'] or m23['bad'] or m23['alt']) and m23['text']=='' and m23['count']=='0 of 1,000' and m23['send']=='Send report', m23)
@@ -922,7 +926,7 @@ with sync_playwright() as p:
     WM = "(() => { const L2 = [...document.querySelectorAll('.leaflet-control-layers-overlays label')], l = L2.filter(x => x.innerText.includes('Water mains'))[0], r = window.__relay, ln = r.mains.getLayers().filter(y => y instanceof L.Polyline);" \
          " return {labels: L2.map(x => x.innerText.split('\\n')[0].trim()), on: l && l.querySelector('input').checked, key: l && [...l.querySelectorAll('.wk')].map(k => getComputedStyle(k).display), keyText: l && l.querySelector('.wk').innerText, lines: ln.length, wl: [...document.querySelectorAll('.wl')].map(x => x.textContent), pop: document.querySelector('.leaflet-popup-content') ? document.querySelector('.leaflet-popup-content').innerHTML : null, st: document.getElementById('status').textContent, onMap: r.map.hasLayer(r.mains)}; })()"
     m0 = w.evaluate(WM); lab = m0['labels']
-    ok('v0.26: the Water mains entry follows Hydrants and is off at the start, with no legend', lab.index('Water mains (Yorktown, zoom in)')==lab.index('Hydrants (county and town data)')+1 and not m0['on'] and m0['key']==['none'] and m0['lines']==0, m0)
+    ok('v0.26: the Water mains entry follows Hydrants and is off at the start, with no legend', lab.index('Water mains (zoom in)')==lab.index('Hydrants (county and town data)')+1 and not m0['on'] and m0['key']==['none'] and m0['lines']==0, m0)
     ok('v0.26: no request goes to the town server before the overlay is on', len(GATE['mainsReq'])==0, GATE['mainsReq'])
     w.locator('.leaflet-control-layers-overlays label', has_text='Water mains').locator('input').check(); w.wait_for_timeout(700); m1 = w.evaluate(WM)
     ok('v0.26: on at zoom 17 gives one GET query to FeatureServer/27 and four mains (casing and line each)', len(GATE['mainsReq'])==1 and GATE['mainsReq'][0][0]=='GET' and '/FeatureServer/27/query?' in GATE['mainsReq'][0][1] and 'outFields=SIZE%2CMATERIAL%2CSTREET' in GATE['mainsReq'][0][1] and m1['lines']==8, (GATE['mainsReq'], m1['lines']))
@@ -934,7 +938,7 @@ with sync_playwright() as p:
     click_at(w, 0, 0, C[0]-0.0010, C[1]-0.0010)
     ok('v0.26: a click on a main opens the popup with the exact text', w.evaluate(WM)['pop']=='<b>Water main, 12 in</b><br>Cast iron. Underhill Ave.<br>Town of Yorktown data, 2026.<br>The line position is approximate.<br>No flow value.', w.evaluate(WM)['pop'])
     click_at(w, 0, 0, C[0]-0.0025, C[1]-0.0010)
-    ok('v0.26: a main with no size and no material gives the not-on-record text and no street', w.evaluate(WM)['pop']=='<b>Water main, size not on record</b><br>Material not on record.<br>Town of Yorktown data, 2026.<br>The line position is approximate.<br>No flow value.', w.evaluate(WM)['pop'])
+    ok('v0.27: a main with no size and no material gives the size text only, with no material and no street', w.evaluate(WM)['pop']=='<b>Water main, size not on record</b><br>Town of Yorktown data, 2026.<br>The line position is approximate.<br>No flow value.', w.evaluate(WM)['pop'])
     click_at(w, 0, 0, C[0], C[1])
     ok('v0.26: a click on a hydrant that lies on a main opens the hydrant popup', w.evaluate(WM)['pop'].startswith('<b>Hydrant T-101</b>'), w.evaluate(WM)['pop'])
     click_at(w, 0, 0, C[0]-0.0005, C[1]+0.0007)
@@ -961,6 +965,30 @@ with sync_playwright() as p:
     ok('v0.26: a district change keeps the entry on and the legend shown', m7['on'] and m7['key']==['block'] and m7['onMap'], m7)
     w.locator('.leaflet-control-layers-overlays label', has_text='Water mains').locator('input').uncheck(); w.wait_for_timeout(300)
     ok('v0.26: off again clears the mains and hides the legend', w.evaluate(WM)['lines']==0 and w.evaluate(WM)['key']==['none'], w.evaluate(WM))
+    # ---- v0.27: ten sources. Only the sources whose box meets the view are read. ----
+    e27 = len(errors); w = fresh(); load(w); w.evaluate('window.__relay.map.addLayer(window.__relay.mains)'); GATE['mainsReq'].clear()
+    w.evaluate('window.__relay.map.setView([41.5,-74.5],17,{animate:false})'); w.wait_for_timeout(600)
+    ok('v0.27: a view outside every box sends no main request', len(GATE['mainsReq'])==0, GATE['mainsReq'])
+    w.evaluate('window.__relay.map.setView([41.0800,-73.845],17,{animate:false})'); w.wait_for_timeout(800)
+    us = [x[1] for x in GATE['mainsReq']]
+    ok('v0.27: a view on the Greenburgh and Sleepy Hollow edge reads only those two sources, with GET', len(us)==2 and all(x[0]=='GET' for x in GATE['mainsReq']) and any('/FeatureServer/51/query?' in x and 'outFields=diameter' in x for x in us) and any('JhVPa5hvkXQxx863' in x and 'outFields=Layer' in x for x in us), us)
+    ok('v0.27: all three stand-in lines draw (casing and line each)', w.evaluate("window.__relay.mains.getLayers().filter(y => y instanceof L.Polyline).length")==6)
+    click_at(w, 0, 0, 41.0790, -73.845)
+    ok('v0.27: a Greenburgh main shows its size, no material line, and the owner', w.evaluate(WM)['pop']=='<b>Water main, 10 in</b><br>Town of Greenburgh data, 2026.<br>The line position is approximate.<br>No flow value.', w.evaluate(WM)['pop'])
+    click_at(w, 0, 0, 41.0785, -73.845)
+    ok('v0.27: a Greenburgh diameter of 5 means size not on record', w.evaluate(WM)['pop'].startswith('<b>Water main, size not on record</b><br>Town of Greenburgh data, 2026.'), w.evaluate(WM)['pop'])
+    click_at(w, 0, 0, 41.0810, -73.845)
+    ok('v0.27: a Sleepy Hollow main takes 6 from water6 and names the owner', w.evaluate(WM)['pop']=='<b>Water main, 6 in</b><br>Village of Sleepy Hollow data, 2025.<br>The line position is approximate.<br>No flow value.', w.evaluate(WM)['pop'])
+    w.context.close()
+    ph = b.new_context(viewport={'width':390,'height':800}).new_page(); ph.route('**/*', handle); ph.goto(test_html.resolve().as_uri()); ph.wait_for_timeout(800)
+    ph.evaluate('window.__relay.map.addLayer(window.__relay.mains); window.__relay.map.setView([41.0790,-73.845],17,{animate:false})'); ph.wait_for_timeout(800)
+    ph.locator('#map').scroll_into_view_if_needed()
+    xy = ph.evaluate("(() => { const m = window.__relay.map, b = m.getContainer().getBoundingClientRect(); return [b.left + 20, b.top + m.latLngToContainerPoint([41.0790, -73.845]).y]; })()")
+    ph.mouse.click(xy[0], xy[1]); ph.wait_for_timeout(700)
+    ed = ph.evaluate("(() => { const p = document.querySelector('.leaflet-popup'), z = document.querySelector('.leaflet-control-zoom'); return p && z ? [p.getBoundingClientRect().left, z.getBoundingClientRect().right] : null; })()")
+    ok('v0.27: on a phone the open popup sits right of the zoom buttons', ed is not None and ed[0] >= ed[1], ed)
+    ph.context.close()
+    ok('no page errors in the v0.27 phase', not [e for e in errors[e27:] if 'Failed to load resource' not in e], errors[e27:][:3])
     ok('no page errors in the v0.26 phase', not [e for e in errors[e26:] if 'Failed to load resource' not in e], errors[e26:][:3])
     ok('no page errors in the v0.14 phase', not [e for e in errors[e14:] if 'Failed to load resource' not in e], errors[e14:][:3])
     ok('no page errors in the v0.13 phase', not [e for e in errors[e13:] if 'Failed to load resource' not in e], errors[e13:][:3])
