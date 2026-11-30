@@ -29,6 +29,24 @@ button,input,select{font:inherit;color:inherit}
 .brand{background:var(--ink);color:#fff;padding:13px 12px 13px 18px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
 .brand h1{font-size:17px;margin:0;letter-spacing:.2px}
 .brand p{margin:2px 0 0;font-size:12px;color:#c5ccd3}
+#btnNews{border:0;background:none;color:inherit;padding:8px 4px;margin:-8px -4px;text-decoration:underline;cursor:pointer}
+#btnNews:hover{color:#fff}
+/* v0.30: the list of updates. The list scrolls. The title and Close stay in view. */
+#news{width:calc(100% - 24px);max-width:520px;max-height:calc(100% - 24px);padding:0;border:0;border-radius:8px;background:var(--panel);color:var(--ink);overflow:hidden}
+#news[open]{display:flex;flex-direction:column}
+#news::backdrop{background:rgba(28,33,38,.6)}
+#news .hd{background:var(--ink);color:#fff;padding:13px 18px}
+#news h2{font-size:17px;margin:0}
+#news .hd span{font-size:12px;color:#c5ccd3}
+#news .ls{overflow-y:auto;min-height:0}
+#news section{padding:12px 18px;border-bottom:1px solid var(--line)}
+#news h3{margin:0 0 4px;font-size:15px;display:flex;gap:8px;align-items:center}
+#news h3 span{margin-left:auto;font-size:12px;font-weight:400;color:var(--muted)}
+#news section:first-child h3 b::after{content:"Now";margin-left:8px;font-size:11px;background:var(--green-soft);color:var(--green);border-radius:10px;padding:1px 8px;vertical-align:1px}
+#news ul{margin:0;padding-left:18px}
+#news li{margin-bottom:2px}
+#news .ft{padding:12px 18px;text-align:right}
+#news .ft .btn{min-height:44px;padding:9px 22px}
 .sec{padding:14px 18px 4px;border-bottom:1px solid var(--line)}
 .sec:last-child{border-bottom:0}
 .sec h2{font-size:11px;text-transform:uppercase;letter-spacing:.9px;color:var(--muted);margin:0 0 8px}
@@ -252,6 +270,7 @@ body.card #profile{height:1.47in}
 #cardBody .notes{border:1px solid #9aa3ab;padding:5px 7px;min-height:.45in}
 #cardBody.tight .notes{min-height:0}
 @media print{
+  #news{display:none!important}
   @page{size:letter portrait;margin:.45in}
   body.card{background:#fff}
   body.card #cardBar{display:none}
@@ -270,9 +289,21 @@ body.card #profile{height:1.47in}
 <body>
 <div id="cardBar"><b>Card preview</b><span></span><span class="cm">Map shows</span><div class="seg" id="cardFlows" role="group" aria-label="Flow on the card map"><button type="button" data-q="500">500 GPM</button><button type="button" data-q="1250">1,250 GPM</button><button type="button" data-q="2000">2,000 GPM</button></div>
   <button class="btn" id="btnPrint">Print card</button><button class="btn" id="btnBack">Back to planner</button></div>
+<dialog id="news" aria-labelledby="newsT">
+  <div class="hd"><h2 id="newsT">What is new</h2><span>Relay Pumping Pre-plan</span></div>
+  <!-- Each update adds one section at the top. The first version must equal the version in the header. -->
+  <div class="ls" tabindex="0" role="group" aria-label="List of updates">
+    <section><h3><b>v0.30</b><span>November 29, 2026</span></h3><ul><li>This list shows one time after each update. The newest update is at the top.</li><li>Click the version number in the title to see this list again.</li></ul></section>
+    <section><h3><b>v0.29</b><span>November 29, 2026</span></h3><ul><li>The page checks each value in a plan file when the file opens. It names each value that was not valid.</li></ul></section>
+    <section><h3><b>v0.28</b><span>November 29, 2026</span></h3><ul><li>After a failed ground height read, the page shows no result and a Try again button. It does not show old numbers.</li><li>The card prints the cautions in each flow block.</li><li>Clear also removes the plan name and the notes.</li><li>Engine markers do not move on the card preview.</li><li>The card footer is shorter. It says that each PDP is a minimum.</li></ul></section>
+    <section><h3><b>v0.27</b><span>November 29, 2026</span></h3><ul><li>Water mains now cover ten places: Yorktown, Cortlandt, Montrose, Somers, Greenburgh, Yonkers, Bronxville, Tuckahoe, Rye Brook, and Sleepy Hollow.</li></ul></section>
+    <section><h3><b>v0.26</b><span>November 28, 2026</span></h3><ul><li>New map layer: water mains in Yorktown. Open the map layer list and zoom in. Line width shows the pipe size.</li></ul></section>
+  </div>
+  <div class="ft"><button type="button" class="btn primary" id="btnNewsClose" autofocus>Close</button></div>
+</dialog>
 <div id="app">
   <aside id="side">
-    <div class="brand"><div><h1>Relay Pumping Pre-plan</h1><p>Pilot v0.29 &middot; Planning aid only. Verify on site.</p></div>
+    <div class="brand"><div><h1>Relay Pumping Pre-plan</h1><p>Pilot <button type="button" id="btnNews" title="What is new">v0.30</button> &middot; Planning aid only. Verify on site.</p></div>
       <button type="button" id="btnSettings" aria-label="Settings" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37c1 .608 2.296.07 2.572-1.065"/><circle cx="12" cy="12" r="3"/></svg></button></div>
     <div id="setView">
       <div class="bk"><button type="button" id="btnSettingsBack">&larr; Back to the plan</button><span>Settings</span></div>
@@ -1662,6 +1693,16 @@ if (typeof module !== 'undefined') module.exports = RelayCore;
   // v0.24: the page always starts empty. This line removes the work that an older version saved in this browser.
   try { localStorage.removeItem(STORE); } catch (e) { /* storage is optional */ }
   showDefaults();
+  // v0.30: the list of updates opens one time for each version in each browser. One key for each version: an older copy of the page does not open it again.
+  var news = $('news'), NEWSKEY = 'yhfd-relay-seen-' + $('btnNews').textContent;
+  function openNews() { if (news.showModal && !news.open) news.showModal(); }
+  $('btnNews').onclick = openNews;
+  $('btnNewsClose').onclick = function () { news.close(); };
+  news.onkeydown = function (e) { e.stopPropagation(); }; // Enter on Close must not finish a route
+  news.onclose = function () { try { localStorage.setItem(NEWSKEY, '1'); } catch (e) { /* storage is optional */ } };
+  var newsSeen = false;
+  try { newsSeen = !!localStorage.getItem(NEWSKEY); } catch (e) { /* storage is optional */ }
+  if (!newsSeen) openNews();
   window.__relay = { state: state, map: map, mains: mainsLayer, cardFileName: cardFileName, found: function () { return found; } };
 })();
 </script>
