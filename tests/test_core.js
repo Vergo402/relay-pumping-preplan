@@ -128,4 +128,43 @@ o={}; d=C.draftRoute(P(5270,0),[HL],LONG(5270),o);
 ok('  a road path of 5,270 ft drafts', d&&Math.abs(d.roadFt-5270)<5&&o.why===undefined, d&&d.roadFt);
 o={}; d=C.draftRoute(P(5290,0),[HL],LONG(5290),o);
 ok('  a road path of 5,290 ft gives null, why far, the hydrant, and the feet', d===null&&o.why==='far'&&o.hydrant[2]==='H-L'&&Math.abs(o.roadFt-5290)<5, JSON.stringify([o.why,o.roadFt]));
+// v0.31 pump capacity. NFPA 1901 rating points: 100% to 165 PSI net, 70% at 200, 50% at 250. A straight line between the points.
+{ const near=(a,b)=>Math.abs(a-b)<1e-9;
+  ok('pumpFrac: the rating points', near(C.pumpFrac(100),1)&&near(C.pumpFrac(150),1)&&near(C.pumpFrac(165),1)&&near(C.pumpFrac(200),0.7)&&near(C.pumpFrac(250),0.5)&&near(C.pumpFrac(300),0.5));
+  ok('pumpFrac: a straight line between the points', near(C.pumpFrac(182.5),0.85)&&near(C.pumpFrac(225),0.6), `${C.pumpFrac(182.5)} ${C.pumpFrac(225)}`);
+  const R=(gpm,pdps)=>({gpm,segs:pdps.map(pdp=>({pdp}))});
+  let k=C.pumpCheck(R(1500,[185,120]),{},20,20);
+  ok('pumpCheck: no data gives no check', k.known===0&&!k.all&&!k.over&&k.engines.every(e=>e.rating===0&&!e.over)&&k.attack.rating===0);
+  k=C.pumpCheck(R(1500,[185,185,120]),{all:1500},20,20);
+  ok('pumpCheck: PDP 185 with 20 PSI intake is 165 net, 100% of the rating', k.all&&!k.over&&k.engines[0].net===165&&k.engines[0].cap===1500, JSON.stringify(k.engines[0]));
+  k=C.pumpCheck(R(1500,[195,195,120]),{all:1500},20,20);
+  ok('pumpCheck: PDP 195 is 175 net, about 1,370 GPM of 1,500, over', k.over&&k.engines[0].cap===1370&&k.engines[0].over&&k.engines[1].over&&!k.engines[2].over&&!k.attack.over, JSON.stringify(k.engines.map(e=>e.cap)));
+  k=C.pumpCheck(R(1500,[200,120]),{all:1500},20,0);
+  ok('pumpCheck: a source intake of 0 gives the PDP as the net pressure', k.engines[0].net===200&&k.engines[0].cap===1050&&k.engines[1].net===100, JSON.stringify(k.engines[0]));
+  k=C.pumpCheck(R(1500,[120,120,120]),{all:1500,s:2000,r:1250,a:1000},20,20);
+  ok('pumpCheck: source, relay, and attack values replace the common value', k.engines[0].rating===2000&&!k.engines[0].over&&k.engines[1].rating===1250&&k.engines[1].over&&k.engines[2].over&&k.attack.rating===1000&&k.attack.over&&k.over);
+  k=C.pumpCheck(R(1250,[120,120]),{s:1250},20,20);
+  ok('pumpCheck: data for one engine only is known 1, not all', k.known===1&&!k.all&&!k.over&&k.engines[1].rating===0&&k.attack.rating===0);
+  k=C.pumpCheck(R(1250,[120]),{all:1250},20,20);
+  ok('pumpCheck: a flow equal to the rating is not over', !k.over&&k.all&&k.engines[0].cap===1250&&!k.attack.over);
+  // the automatic layout holds each PDP at a value where the pump gives the flow
+  ok('pumpNetMax is the reverse of pumpFrac', [1,0.9,0.85,0.7,0.6].every(f=>near(C.pumpFrac(C.pumpNetMax(f)),f))&&C.pumpNetMax(0.5)===Infinity&&C.pumpNetMax(1)===165);
+  ok('pumpCap: 1,500 pump, 1,500 flow: 185 at a hydrant (20 PSI intake), 165 at a draft site', C.pumpCap(200,1500,1500,20)===185&&C.pumpCap(200,1500,1500,0)===165&&C.pumpCap(150,1500,1500,0)===150);
+  ok('pumpCap: 1,500 pump, 1,250 flow at a draft site: 180 (184.4 rounds down)', C.pumpCap(200,1500,1250,0)===180, C.pumpCap(200,1500,1250,0));
+  ok('pumpCap: no rating, a flow above the rating, or a low flow gives the setting', C.pumpCap(200,0,1500,20)===200&&C.pumpCap(200,1250,1500,20)===200&&C.pumpCap(200,1500,1000,0)===200&&C.pumpCap(200,2000,1000,0)===200);
+  const PS=(p,gpm,cap,pumps,srcIntake)=>C.solve(p,{gpm,hose:5,cap,residual:20,pumps,srcIntake});
+  { const p1=flat(3000); let a=S(p1,1500,200), b=PS(p1,1500,200,{},20), c=PS(p1,1500,200,{all:2500},20);
+    ok('solve: empty pump data gives the same result', JSON.stringify(a)===JSON.stringify(b));
+    ok('solve: a pump with no limit at this flow gives the same result', JSON.stringify(a)===JSON.stringify(c)); }
+  { // 1,500 GPM, 5 inch: 18 PSI per 100 ft. One engine at 200 PSI reaches 1,000 ft, at 185 PSI 916 ft, at 165 PSI 805 ft.
+    const p2=flat(1950); let a=S(p2,1500,200), b=PS(p2,1500,200,{all:1500},20), kb=C.pumpCheck(b,{all:1500},20,20);
+    ok('solve: 1,500 GPM pumps at maximum PDP 200 need one more relay engine', a.relays.length===1&&b.relays.length===2&&b.maxPdp<=185&&!kb.over, `${a.relays.length} ${b.relays.length} pdp ${b.segs.map(s=>s.pdp)}`);
+    const p3=flat(1800); a=PS(p3,1500,185,{all:1500},20); b=PS(p3,1500,185,{all:1500},0); const k3=C.pumpCheck(b,{all:1500},20,0);
+    ok('solve: at a draft site the source engine stays at 165 or lower, the relays at 185', a.relays.length===1&&b.relays.length===2&&b.segs[0].pdp<=165&&!k3.over, `${a.segs.map(s=>s.pdp)} | ${b.segs.map(s=>s.pdp)}`);
+    a=S(p2,2000,200); b=PS(p2,2000,200,{all:1500},20); const k4=C.pumpCheck(b,{all:1500},20,20);
+    ok('solve: a flow above the rating keeps the layout, and the check says above', JSON.stringify(a)===JSON.stringify(b)&&k4.over&&k4.above&&k4.engines[0].above);
+    b=PS(p2,1500,200,{all:1500},20); const man=C.solve(p2,{gpm:1500,hose:5,cap:200,residual:20,pumps:{all:1500}},a.relays.length?[S(p2,1500,200).relays[0]]:[]), km=C.pumpCheck(man,{all:1500},20,20);
+    ok('solve: a layout set by hand keeps its positions, and the check can be over but not above', man.relays.length===1&&km.over&&!km.above, `${man.segs.map(s=>s.pdp)}`); }
+  const p0=flat(3000), a0=JSON.stringify(S(p0,1000,185)); C.pumpCheck(S(p0,1000,185),{all:750},20,20);
+  ok('pumpCheck does not change a solve result', JSON.stringify(S(p0,1000,185))===a0); }
 console.log(fails?`\n${fails} FAILED`:'\nALL PASS'); process.exit(fails?1:0);

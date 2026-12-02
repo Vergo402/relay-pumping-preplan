@@ -63,11 +63,13 @@ def to_set(q):  # v0.17: show the Settings view (My defaults, the rules list). S
 def to_plan(q):  # v0.17: go back to the planner view. Safe to call twice.
     if q.evaluate("document.getElementById('side').classList.contains('set')"): q.click('#btnSettingsBack')
 ROWS20 = "[...document.querySelectorAll('#side .sec[data-k] .su')].map(b => [b.className.split(' ').slice(1).sort().join(' '), getComputedStyle(b).backgroundColor, getComputedStyle(b).color, getComputedStyle(b, '::before').width])"  # v0.20: the state of each setup row
-def named(q):  # v0.21: the address is required before a route. With no address, type a plan name.
+def named(q):  # v0.21: the address is required before a route. With no address, type a pre-plan name.
     q.evaluate("(() => { const r = window.__relay; if (!r.state.name && !r.found()) { const i = document.getElementById('planName'); i.value = 'Test plan'; i.dispatchEvent(new Event('input')); } })()")
 def open_sec(q, key):  # v0.16: one setup section is open at a time. Click its line (if closed) before a check uses a control inside.
     to_plan(q)
     q.evaluate("k => { const s=document.querySelector('#side .sec[data-k=' + k + ']'); if (!s.querySelector('.bd').classList.contains('op')) s.firstElementChild.click(); }", key)
+def pclick(q):  # v0.31: the pump button is in step 2. Open step 2, then click the button.
+    open_sec(q, 'lay'); q.wait_for_timeout(250); q.locator('#btnPumps').click()
 def pick(q, d='253'):  # v0.16: a new page has no district. Select one (default Yorktown Hgts FD).
     open_sec(q, 'dist'); q.select_option('#setDistrict', d); q.wait_for_timeout(300)
     q.evaluate("document.querySelector('#side .sec[data-k=dist] .su').click()"); q.wait_for_timeout(300)  # close it again
@@ -103,7 +105,7 @@ with sync_playwright() as p:
     pg.screenshot(path='out/v2_start.png')
     pick(pg); open_sec(pg, 'dist')
     opts = pg.evaluate("[...document.querySelectorAll('#setDistrict option')].map(o => o.textContent)")
-    ok('district picker: Select district plus 60 districts, Yorktown Hgts FD (253) picked, hint right', len(opts)==61 and opts[0]=='Select district' and pg.input_value('#setDistrict')=='253' and 'Yorktown Hgts FD' in pg.evaluate("document.querySelector('#setDistrict').selectedOptions[0].textContent") and pg.evaluate('window.__relay.state.settings.district')==253 and pg.inner_text('#distHint')=='60 county districts. Hydraulic rules: chauffeur chart.', pg.inner_text('#distHint'))
+    ok('district picker: Select district plus 60 districts, Yorktown Hgts FD (253) picked, and the hint line is gone (v0.31)', len(opts)==61 and opts[0]=='Select district' and pg.input_value('#setDistrict')=='253' and 'Yorktown Hgts FD' in pg.evaluate("document.querySelector('#setDistrict').selectedOptions[0].textContent") and pg.evaluate('window.__relay.state.settings.district')==253 and pg.locator('#distHint').count()==0)
     open_sec(pg, 'addr'); pg.fill('#geoText', '100 Test Hill Rd'); open_sec(pg, 'addr'); pg.click('#geoForm button'); pg.wait_for_timeout(600); draft(pg)
     try: pg.wait_for_function("document.getElementById('status').textContent.includes('No auto route')", timeout=5000)
     except Exception: pass
@@ -267,6 +269,7 @@ with sync_playwright() as p:
     except Exception: pass
     dr = pg.evaluate("(() => { const s=window.__relay.state, st=document.getElementById('status'); return {draft:s.draft, n:s.points.length, first:s.points[0], last:s.points[s.points.length-1], hyd:s.sourceHydrant, cls:st.className, text:st.textContent}; })()")
     print('DRAFT:', json.dumps(dr))
+    pg.mouse.move(0, 0); pg.wait_for_timeout(300)  # v0.31: wait for the 160 ms row colour change; the new button moves the rows, so the pointer must not rest on a row (hover colour)
     r20 = pg.evaluate(ROWS20)
     ok('v0.20: with a route, all four setup rows are done and no row is the next step', pg.evaluate('window.__relay.state.points.length') > 1 and [x[0] for x in r20]==['ok','ok','ok','ok'] and all(x[1]=='rgba(0, 0, 0, 0)' for x in r20), r20)
     ok('road draft with an empty route (hydrant T-102 by road): draft set, source hydrant, status ok', dr['draft'] is True and dr['n']>=3 and dr['hyd'] and dr['hyd']['num']=='T-102' and dr['cls']=='ok' and dr['text'].startswith('Auto route: hydrant'), dr['text'])
@@ -461,7 +464,7 @@ with sync_playwright() as p:
     ok('Clear empties the source type, the lay, and the pin; the draft then asks for the address', y.input_value('#sourceType')=='' and y.evaluate('window.__relay.state.sourceType')=='' and y.evaluate('window.__relay.state.settings.lay')==None and y.locator('.pin').count()==0, y.input_value('#sourceType'))
     open_sec(y, 'route'); y.click('#btnDraft'); ok('after Clear the draft button says Select the fire district first.', y.inner_text('#status')=='Select the fire district first.', y.inner_text('#status'))
     pick(y); open_sec(y, 'lay'); y.select_option('#sourceType', 'Hydrant'); y.click('#layRev'); open_sec(y, 'route'); y.click('#btnDraft')
-    ok('v0.28: Clear also removed the plan name, so the draft button (district, type, lay chosen) asks for the address or a plan name', y.inner_text('#status')=='Find the address in step 1 first. With no match, type a plan name.' and y.evaluate('window.__relay.state.name')=='' and y.input_value('#planName')=='', y.inner_text('#status'))
+    ok('v0.28: Clear also removed the plan name, so the draft button (district, type, lay chosen) asks for the address or a plan name', y.inner_text('#status')=='Find the address in step 1 first. With no match, type a pre-plan name.' and y.evaluate('window.__relay.state.name')=='' and y.input_value('#planName')=='', y.inner_text('#status'))
     # a non-hydrant type: the page asks for a click on the map, then drafts from the click
     open_sec(y, 'addr'); y.fill('#geoText', '100 Test Hill Rd'); open_sec(y, 'addr'); y.click('#geoForm button'); y.wait_for_function("document.getElementById('status').textContent.startsWith('Found')", timeout=8000)
     open_sec(y, 'lay'); y.select_option('#sourceType', 'Draft site'); open_sec(y, 'lay'); y.click('#layFwd'); road_calls.clear(); open_sec(y, 'route'); y.click('#btnDraft')
@@ -504,16 +507,16 @@ with sync_playwright() as p:
     ok('a card with no source type: the Water source fact reads Not selected', k9.evaluate('window.__relay.state.sourceType')=='' and k9.inner_text('#cardHead .facts4 div:nth-child(1) b')=='Not selected' and k9.inner_text('#cardHead .facts4 div:nth-child(1) span').lower()=='water source', k9.inner_text('#cardHead .facts4 div:nth-child(1)'))
     # order of the sidebar sections
     heads = y.evaluate("[...document.querySelectorAll('#side > .sec')].map(s => s.querySelector('h2, .su i').textContent)")
-    ok('sidebar sections are in the accepted order (v0.16: the four setup sections show their line label)', heads==['District','1. Address','2. Lay','3. Route','4. Read the result','Keep the plan'], heads)
-    inside = y.evaluate("(() => { const sec = id => document.getElementById(id).closest('.sec').querySelector('h2, .su i').textContent; return {six:['sourceType','layRev','setHose','setHosePer','setCap','setRes','setSlack'].map(sec), btns:['btnDraft','btnDraw','btnUndo','btnFinish','btnClear'].map(sec), status:document.getElementById('status').previousElementSibling.dataset.k + '>' + document.getElementById('status').nextElementSibling.querySelector('h2').textContent, res:sec('results'), defs:['btnSaveDefaults','btnResetDefaults','btnCopyDefaults','defaultsStatus'].map(sec), name:sec('planName')}; })()")
-    ok('the settings are inside step 2 (before step 3), the buttons in step 3, the status block between step 3 and step 4, the result in step 4, My defaults in the Settings view', set(inside['six'])=={'2. Lay'} and set(inside['btns'])=={'3. Route'} and inside['status']=='route>4. Read the result' and inside['res']=='4. Read the result' and set(inside['defs'])=={'My defaults'} and inside['name']=='1. Address', inside)
+    ok('sidebar sections are in the accepted order (v0.16: the four setup sections show their line label)', heads==['Fire District','1. Address','2. Water Supply','3. Route','4. Read the result','Keep the plan'], heads)
+    inside = y.evaluate("(() => { const sec = id => document.getElementById(id).closest('.sec').querySelector('h2, .su i').textContent; return {six:['sourceType','layRev','setHose','setHosePer','setCap','setRes','setSlack'].map(sec), btns:['btnDraft','btnDraw','btnUndo','btnFinish','btnClear'].map(sec), status:document.getElementById('status').previousElementSibling.className + '>' + document.getElementById('status').nextElementSibling.id, res:sec('results'), defs:['btnSaveDefaults','btnResetDefaults','btnCopyDefaults','defaultsStatus'].map(sec), name:sec('planName')}; })()")
+    ok('the settings are inside step 2 (before step 3), the buttons in step 3, the status block directly below the header, the result in step 4, My defaults in the Settings view', set(inside['six'])=={'2. Water Supply'} and set(inside['btns'])=={'3. Route'} and inside['status']=='brand>setView' and inside['res']=='4. Read the result' and set(inside['defs'])=={'My defaults'} and inside['name']=='1. Address', inside)
     ok('the five settings sit in three rows in the mockup order', y.evaluate("[...document.querySelectorAll('#setHose,#setHosePer,#setCap,#setRes,#setSlack')].map(e => e.id).join()")=='setHose,setHosePer,setCap,setRes,setSlack' and y.evaluate("[...document.querySelectorAll('#side > .sec')][2].querySelectorAll('.row').length")==3)
     ok('no page errors in the v0.9 phase', not [e for e in errors[e9:] if 'Failed to load resource' not in e], errors[e9:][:3])
     # ---- v0.10 phase: one friction rule, PDP rounds up, six defaults. Old saved values with basis must load. ----
     e10 = len(errors)
     GATE['roads'] = False; GATE['addr'] = C
     t10 = fresh(); load(t10)
-    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.30', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.30' in t10.inner_text('.brand'))
+    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.31', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.31' in t10.inner_text('.brand'))
     ok('v0.19: the name is Relay Pumping Pre-plan in the tab and the header, and the page text does not say YHFD', t10.title()=='Relay Pumping Pre-plan' and t10.inner_text('.brand h1')=='Relay Pumping Pre-plan' and 'YHFD' not in t10.evaluate("document.getElementById('side').textContent + document.getElementById('cardHead').textContent"), t10.title())
     ok('v0.16: the status line lists five values (no district)', t10.inner_text('#defaultsStatus')=='Defaults in use: built-in (5 inch, 185 PSI, 20 PSI, 10%, 1,000 ft).' and len(t10.inner_text('#defaultsStatus').split('(')[1].split(', '))==5, t10.inner_text('#defaultsStatus'))
     to_set(t10); rules = t10.inner_text('#setView ul')
@@ -575,7 +578,7 @@ with sync_playwright() as p:
     ok('v0.16: before a route the four lines show and all four sections are closed (controls hidden)', f13.locator('#side .su:visible').count()==4 and f13.evaluate(SEC+".every(s => !s.querySelector('.bd').classList.contains('op'))") and not f13.is_visible('#setDistrict') and not f13.is_visible('#layRev'))
     open_sec(f13, 'addr'); f13.fill('#geoText', '100 Test Hill Rd'); f13.click('#geoForm button'); f13.wait_for_timeout(600); draft(f13); f13.wait_for_selector('#flowTable', timeout=8000); f13.wait_for_timeout(300)
     rows = f13.evaluate("[...document.querySelectorAll('#side .su')].map(b => [b.querySelector('i').textContent, b.querySelector('span').textContent, b.querySelector('u').textContent, b.getAttribute('aria-expanded'), b.offsetParent !== null])")
-    ok('v0.13: after a draft four summary rows show with the expected texts', rows==[['District','Yorktown Hgts FD','Change','false',True],['1. Address','100 TEST HILL RD, YORKTOWN HEIGHTS','Change','false',True],['2. Lay','Hydrant \u00b7 Reverse \u00b7 5 inch \u00b7 185 PSI','Change','false',True],['3. Route','Auto route from hydrant T-102','Edit','false',True]], rows)
+    ok('v0.13: after a draft four summary rows show with the expected texts', rows==[['Fire District','Yorktown Hgts FD','Change','false',True],['1. Address','100 TEST HILL RD, YORKTOWN HEIGHTS','Change','false',True],['2. Water Supply','Hydrant \u00b7 Reverse \u00b7 5 inch \u00b7 185 PSI','Change','false',True],['3. Route','Auto route from hydrant T-102','Edit','false',True]], rows)
     ok('v0.13: the section controls are hidden after a draft', not any(f13.is_visible(c) for c in ('#setDistrict','#geoText','#layRev','#btnClear')))
     f13.click('#side .su >> nth=2')
     ok('v0.13: a click on a row opens that section, sets aria-expanded, and reads Close', f13.is_visible('#layRev') and f13.is_visible('#setCap') and not f13.is_visible('#setDistrict') and f13.locator('#side .su >> nth=2').get_attribute('aria-expanded')=='true' and f13.inner_text('#side .su >> nth=2 >> u')=='Close')
@@ -602,7 +605,7 @@ with sync_playwright() as p:
     GATE['addr'] = ADDR2; open_sec(v, 'addr'); v.fill('#geoText', '100 Test Hill Rd'); v.click('#geoForm button'); v.wait_for_timeout(600); draft(v); v.wait_for_selector('#flowTable', timeout=8000); v.wait_for_timeout(500)
     PTS = 'window.__relay.state.points.length'; BOX = "document.getElementById('clearBox').hidden"
     open_sec(v, 'route'); v.click('#btnClear')
-    ok('v0.14: Clear shows the box and keeps the route; focus is on Keep route', v.evaluate(BOX) is False and v.evaluate(PTS)>=3 and v.evaluate('document.activeElement.id')=='btnClearNo' and v.get_attribute('#clearBox','role')=='group' and v.get_attribute('#clearBox','aria-label')=='Clear the route?' and v.inner_text('#clearBox').startswith('Clear the route? The plan name and the notes go too. The settings go back to your defaults.'), v.inner_text('#clearBox'))
+    ok('v0.14: Clear shows the box and keeps the route; focus is on Keep route', v.evaluate(BOX) is False and v.evaluate(PTS)>=3 and v.evaluate('document.activeElement.id')=='btnClearNo' and v.get_attribute('#clearBox','role')=='group' and v.get_attribute('#clearBox','aria-label')=='Clear the route?' and v.inner_text('#clearBox').startswith('Clear the route? The pre-plan name and the notes go too. The settings go back to your defaults.'), v.inner_text('#clearBox'))
     v.click('#btnClearNo')
     ok('v0.14: Keep route hides the box, keeps the route, and returns focus to Clear', v.evaluate(BOX) is True and v.evaluate(PTS)>=3 and v.evaluate('document.activeElement.id')=='btnClear')
     v.click('#btnClear'); v.keyboard.press('Escape')
@@ -657,10 +660,10 @@ with sync_playwright() as p:
     n16 = fresh(); n16.goto(test_html.resolve().as_uri()); n16.wait_for_timeout(700)
     ln = n16.evaluate(LINES)
     ok('v0.16 item 1: no district at the start (Select district, empty value, state none, count note hidden, map shows the whole county)', n16.input_value('#setDistrict')=='' and n16.evaluate("document.querySelector('#setDistrict').selectedOptions[0].textContent")=='Select district' and n16.evaluate('window.__relay.state.settings.district')==None and n16.evaluate("document.getElementById('distCount').hidden") and n16.evaluate('window.__relay.map.getZoom()')<=11, n16.evaluate('window.__relay.map.getZoom()'))
-    ok('v0.16 items 2 and 5: four lines show with no route, all closed; all four are required (v0.21): District and Lay read Select, Address Enter, Route Make', [(l['label'], l['vis'], l['text'], l['act'], l['exp']) for l in ln]==[('District',True,'Select district','Select','false'),('1. Address',True,'Enter address','Enter','false'),('2. Lay',True,'Select source type and lay','Select','false'),('3. Route',True,'Make a route','Make','false')] and [l['req'] for l in ln]==[True,True,True,True], ln)
+    ok('v0.16 items 2 and 5: four lines show with no route, all closed; all four are required (v0.21): District and Lay read Select, Address Enter, Route Make', [(l['label'], l['vis'], l['text'], l['act'], l['exp']) for l in ln]==[('Fire District',True,'Select district','Select','false'),('1. Address',True,'Enter address','Enter','false'),('2. Water Supply',True,'Select source and lay','Select','false'),('3. Route',True,'Make a route','Make','false')] and [l['req'] for l in ln]==[True,True,True,True], ln)
     ok('v0.16 item 5: a missing line has the light red background and red bold text', n16.evaluate("(() => { const b=document.querySelector('#side .su.req'), c=getComputedStyle(b), t=getComputedStyle(b.children[1]); return [c.backgroundColor, t.color, t.fontWeight]; })()")==['rgb(251, 236, 235)','rgb(179, 38, 30)','600'])
-    st = n16.evaluate("(() => { const s=document.getElementById('status'), r=s.getBoundingClientRect(), l=[...document.querySelectorAll('#side .su')][3].getBoundingClientRect(); return {vis:r.height>0 && getComputedStyle(s).visibility=='visible', inSec:!!s.closest('.sec'), below:r.top>=l.bottom-1, text:s.textContent}; })()")
-    ok('v0.16 item 8: the status block shows with every section closed, outside any section, under the fourth line', st['vis'] and not st['inSec'] and st['below'] and st['text']!='', st)
+    st = n16.evaluate("(() => { const s=document.getElementById('status'), r=s.getBoundingClientRect(), l=[...document.querySelectorAll('#side .su')][0].getBoundingClientRect(), b=document.querySelector('.brand').getBoundingClientRect(); return {vis:r.height>0 && getComputedStyle(s).visibility=='visible', inSec:!!s.closest('.sec'), below:r.top>=b.bottom-1 && r.bottom<=l.top+1, text:s.textContent}; })()")
+    ok('v0.16 item 8: the status block shows with every section closed, outside any section, below the header and above the first line', st['vis'] and not st['inSec'] and st['below'] and st['text']!='', st)
     n16.evaluate("document.activeElement.blur(); document.querySelectorAll('#side .su')[3].focus()")
     tabs = []
     for _ in range(8): n16.keyboard.press('Tab'); tabs.append(n16.evaluate("(() => { const a=document.activeElement; return a.closest('.bd') ? 'in-section:' + a.id : (a.id || a.tagName); })()"))
@@ -684,7 +687,7 @@ with sync_playwright() as p:
     open_sec(n16, 'addr'); n16.fill('#geoText', '100 Test Hill Rd'); n16.click('#geoForm button'); n16.wait_for_function("document.getElementById('status').textContent.startsWith('Found')", timeout=8000)
     ok('v0.16 item 9: Go with a district but no source type or lay is not blocked (the address search checks the district only)', n16.evaluate("document.getElementById('status').className")=='' and n16.evaluate('window.__relay.found()')!=None)
     open_sec(n16, 'route'); n16.click('#btnDraft'); n16.wait_for_timeout(100); f = n16.evaluate(FORCE); ln = n16.evaluate(LINES)
-    ok('v0.16 item 9: Draft with no source type: Lay opens, the type select has focus, the step 2 message shows', f=={'open':['lay'],'focus':'sourceType','status':'Select the water source type in step 2.','cls':'err'} and ln[2]['text']=='Select source type and lay', f)
+    ok('v0.16 item 9: Draft with no source type: Lay opens, the type select has focus, the step 2 message shows', f=={'open':['lay'],'focus':'sourceType','status':'Select the water source type in step 2.','cls':'err'} and ln[2]['text']=='Select source and lay', f)
     ok('v0.16 item 6: both lay controls are red: the type select and the lay buttons', n16.evaluate(COL, 'sourceType')==['rgb(179, 38, 30)','rgb(251, 236, 235)'] and n16.evaluate("(() => { const b=getComputedStyle(document.getElementById('layRev')); return [b.borderTopColor, b.backgroundColor]; })()")==['rgb(179, 38, 30)','rgb(251, 236, 235)'])
     open_sec(n16, 'route'); named(n16); n16.click('#btnDraw'); n16.wait_for_timeout(100); f = n16.evaluate(FORCE)
     ok('v0.16 item 9: Manually draw route with no source type: same Lay message and focus', f=={'open':['lay'],'focus':'sourceType','status':'Select the water source type in step 2.','cls':'err'} and not n16.evaluate('window.__relay.state.drawing'), f)
@@ -792,7 +795,7 @@ with sync_playwright() as p:
     stacked = len({round(b[0]) for b in boxes})==1 and len({round(b[1]) for b in boxes})==1 and all(boxes[i][3] <= boxes[i+1][2] for i in range(2))
     # proof: fails when the buttons sit in one row (same top, different left), or when the rules list is closed or has a different count
     ok('v0.17 b: gear click: Settings view shows Back, My defaults (three buttons stacked, same left edge and width), the status line, and the open rules list of 14 items; planner sections are hidden; aria-pressed true; focus on Back',
-       g.evaluate(VIS, '#btnSettingsBack') and g.text_content('#setView h2')=='My defaults' and stacked and g.evaluate(VIS, '#defaultsStatus') and g.evaluate(VIS, '#setView ul') and g.locator('#setView ul li').count()==14 and g.evaluate("document.querySelector('#setView details')")==None
+       g.evaluate(VIS, '#btnSettingsBack') and g.text_content('#setView h2')=='My defaults' and stacked and g.evaluate(VIS, '#defaultsStatus') and g.evaluate(VIS, '#setView ul') and g.locator('#setView ul li').count()==20 and g.evaluate("document.querySelector('#setView details')")==None
        and not any(g.evaluate(VIS, x) for x in ('#side .sec[data-k=dist]', '#btnCard', '#status', '#results', '#planNotes')) and g.evaluate(PRESS)=='true' and g.evaluate(ACT)=='btnSettingsBack' and g.evaluate("document.getElementById('side').scrollTop")==0 and g.evaluate(VIS, '.brand'), (boxes, g.evaluate(ACT)))
     g.focus('#btnSettingsBack'); tabs = []
     for _ in range(8): g.keyboard.press('Tab'); tabs.append(g.evaluate("(() => { const a=document.activeElement, s=a.closest('#side'); return s ? (a.closest('#setView, .brand') ? 'ok' : 'planner:' + a.id) : 'outside'; })()"))
@@ -865,7 +868,7 @@ with sync_playwright() as p:
     ok('v0.22: a click on "?" keeps the help text open and does not change or focus the select', v20.evaluate(QV)==['visible','1'] and v20.evaluate("[document.getElementById('setSlack').value, document.activeElement.id]")==['10',''], v20.evaluate("[document.getElementById('setSlack').value, document.activeElement.id, document.activeElement.className]"))
     v20.evaluate("document.activeElement.blur()"); v20.mouse.move(700, 500)
     v20.click('#layRev'); open_sec(v20, 'route'); v20.click('#btnDraw'); v20.wait_for_timeout(300)
-    ok('v0.21: Manually draw route with no address opens step 1, marks the address field red, and gives the message', not v20.evaluate('window.__relay.state.drawing') and v20.inner_text('#status')=='Find the address in step 1 first. With no match, type a plan name.' and v20.evaluate("document.querySelector('#side .sec[data-k=addr] .bd').classList.contains('op') && document.getElementById('geoText').classList.contains('req') && document.activeElement.id==='geoText'"), v20.inner_text('#status'))
+    ok('v0.21: Manually draw route with no address opens step 1, marks the address field red, and gives the message', not v20.evaluate('window.__relay.state.drawing') and v20.inner_text('#status')=='Find the address in step 1 first. With no match, type a pre-plan name.' and v20.evaluate("document.querySelector('#side .sec[data-k=addr] .bd').classList.contains('op') && document.getElementById('geoText').classList.contains('req') && document.activeElement.id==='geoText'"), v20.inner_text('#status'))
     named(v20); open_sec(v20, 'route'); v20.click('#btnDraw'); v20.wait_for_timeout(300)
     ok('v0.21: with a plan name, the address row is done and Manually draw route starts; the button reads Drawing...', v20.evaluate('window.__relay.state.drawing') and v20.text_content('#btnDraw')=='Drawing...' and v20.evaluate(ROWS20)[1][0]=='ok')
     # ---- v0.23: the report form in Settings. A stand-in answers for the helper, so the test needs no internet. ----
@@ -889,7 +892,7 @@ with sync_playwright() as p:
     ans23[0] = '{"ok":false,"why":"limit"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400)
     ok('v0.23: at the daily limit the page says to send again tomorrow', 'maximum number of reports for today. Send again tomorrow. Your text is still here.' in r23.inner_text('#repBad'), r23.inner_text('#repBad'))
     ans23[0] = '{"ok":true,"number":14,"url":"https://github.com/Vergo402/relay-pumping-preplan/issues/14"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400); g23 = r23.evaluate(REP); body23 = json.loads(sent23[-1])
-    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.30','') and 'Chrome' in body23['browser'], body23)
+    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.31','') and 'Chrome' in body23['browser'], body23)
     ok('v0.23: a good send shows the report number and the issue link, and hides the form', g23['ok'] and g23['more'] and not g23['form'] and r23.inner_text('#repOk').startswith('✓ Sent. Report number 14.') and r23.get_attribute('#repLink','href')=='https://github.com/Vergo402/relay-pumping-preplan/issues/14' and r23.evaluate("document.activeElement.id")=='btnRepMore', (g23, r23.inner_text('#repOk')))
     r23.click('#btnRepMore'); m23 = r23.evaluate(REP)
     ok('v0.23: Send one more gives an empty form again', m23['form'] and not (m23['ok'] or m23['bad'] or m23['alt']) and m23['text']=='' and m23['count']=='0 of 1,000' and m23['send']=='Send report', m23)
@@ -1018,7 +1021,7 @@ with sync_playwright() as p:
     open_sec(k, 'route'); clear(k); k.wait_for_timeout(300)
     h3 = k.evaluate("(() => { const s=window.__relay.state, b=document.querySelector('#side .sec[data-k=addr]').firstElementChild; return [s.name, s.notes, document.getElementById('planName').value, document.getElementById('planNotes').value, b.classList.contains('req'), b.classList.contains('ok'), s.stale]; })()")
     # proof: fails when Clear keeps the plan name or the notes, or when step 1 still shows done (review finding H3)
-    ok('v0.28 H3: Clear removes the plan name and the notes, and step 1 is required again', h3==['','','','',True,False,False], h3)
+    ok('v0.28 H3: Clear removes the pre-plan name and the notes, and step 1 is required again', h3==['','','','',True,False,False], h3)
     # the card prints the cautions (H1)
     GATE['zmul'] = -1.7
     open28(k, plan28('Steep site', [(0,0),(1000,0),(2000,0),(3000,0)], settings={'hosePerEngine':5000}))
@@ -1103,6 +1106,291 @@ with sync_playwright() as p:
     g30 = p30.evaluate("(() => { const d=document.getElementById('news').getBoundingClientRect(), c=document.getElementById('btnNewsClose').getBoundingClientRect(), l=document.querySelector('#news .ls'); return [d.left>=0 && d.right<=innerWidth && d.top>=0 && d.bottom<=innerHeight, c.bottom<=d.bottom && c.height>=44, l.scrollHeight>l.clientHeight, l.scrollWidth<=l.clientWidth]; })()")
     ok('v0.30: on a phone the list fits the screen, scrolls inside, and Close stays in view', g30==[True]*4, g30)
     p30.screenshot(path='out/v30_news_phone.png'); p30.click('#btnNewsClose'); p30.wait_for_timeout(200); p30.screenshot(path='out/v30_phone_closed.png')
+    # ---- v0.31 phase: engine pump capacity (optional). No pump data: the page is as before. ----
+    e31 = len(errors)
+    GATE['zmul'] = 1; GATE['elev'] = 'ok'
+    R4 = [(0, 0), (800, 0), (1600, 0), (2400, 0)]
+    CW31 = "[...document.querySelectorAll('#cardBody .blk')].map(b => b.querySelector('.cw') ? b.querySelector('.cw').innerText : '')"
+    B31 = dict(settings={'cap':200,'hosePerEngine':3000})  # PDPs: 500 [170], 1000 [180,175], 1500 [165,165,165,160], 2000 [185 x5, 155]
+    PD31 = "JSON.stringify([500,750,1000,1250,1500,2000].map(q => window.__relay.state.results[q].segs.map(g => g.pdp)))"
+    FT31 = "Object.fromEntries([...document.querySelectorAll('#flowTable tbody tr')].map(r => [r.dataset.q, r.cells[2].innerText.replace(/\\n/g, ' | ')]))"
+    ROWS31 = "[...document.querySelectorAll('#results .en')].map(e => e.innerText.replace(/\\n/g, ' | '))"
+    def pump31(q, **v):  # set the pump selects like a user
+        if q.get_attribute('#btnPumps', 'aria-expanded') != 'true': pclick(q)
+        for key, sel in (('all','#pumpAll'),('s','#pumpS'),('r','#pumpR'),('a','#pumpA')): q.select_option(sel, str(v.get(key, 0)))
+        q.wait_for_timeout(200)
+    k = fresh(); k.goto(test_html.resolve().as_uri()); k.wait_for_timeout(700)
+    open_sec(k, 'lay'); k.wait_for_timeout(300)
+    s31 = k.evaluate("(() => { const b=document.getElementById('btnPumps'), p=document.getElementById('pumpPanel'), st=document.getElementById('status'), h=[...document.querySelectorAll('#side h2')].find(x => x.textContent.indexOf('4. Read')==0); return [p.hidden, getComputedStyle(p).display, b.textContent, b.getAttribute('aria-expanded'), !!b.closest('.sec[data-k=lay]') && !!(b.compareDocumentPosition(document.getElementById('sourceType')) & 4), p.getAttribute('aria-label'), document.getElementById('right').getBoundingClientRect().left, Object.keys(window.__relay.state.pumps).join(), 'pumps' in window.__relay.state.settings, b.getBoundingClientRect().width]; })()")
+    ok('v0.31: the pump panel is hidden at the start and takes no space, and the button is in step 2 above the water source type', s31[:9] == [True, 'none', 'Engine pump capacity ›', 'false', True, 'Your pumps', 400, 'all,s,r,a', False], s31)
+    ok('v0.31: the button is full width of the side bar', s31[9] > 340, s31[9])
+    open28(k, plan28('P31', R4, **B31))
+    h0 = k.evaluate("document.getElementById('results').innerHTML"); pd0 = k.evaluate(PD31)
+    ok('v0.31: with no pump data the results have no pump mark and no pump text', k.locator('#results .pm, #results .pl').count() == 0 and 'pump capacity' not in k.inner_text('#results').lower() and 'no pump data' not in k.inner_text('#results') and 'pump, ok' not in k.inner_text('#results').lower())
+    k.click('#btnCard'); k.wait_for_timeout(500); c0 = k.evaluate("document.getElementById('cardBody').innerHTML"); k.click('#btnBack'); k.wait_for_timeout(300)
+    ok('v0.31: with no pump data the card has no pump caution', 'pump capacity' not in c0.lower() and 'class="cw"' not in c0, c0.count('class="cw"'))
+    # open, close, Escape, focus
+    pclick(k); k.wait_for_timeout(200)
+    o31 = k.evaluate("(() => { const p=document.getElementById('pumpPanel'), r=p.getBoundingClientRect(); return [p.hidden, r.width, document.getElementById('right').getBoundingClientRect().left, document.getElementById('btnPumps').getAttribute('aria-expanded'), document.activeElement.id, innerHeight - r.height]; })()")
+    ok('v0.31: the button opens the panel, 270 px wide, as a column left of the map, and the focus goes to Close', o31[:5] == [False, 270, 670, 'true', 'btnPumpsClose'] and abs(o31[5]) < 2, o31)
+    pt31 = k.inner_text('#pumpPanel')
+    ok('v0.31: the panel texts are as in the mockup', all(t in pt31 for t in ('Your pumps', 'Close ×', 'Optional. "Not known" means no check. The page then assumes that the pump can give each flow.', 'Pump capacity of each engine (GPM)', 'All engines', 'Or set a different engine. Water moves left to right.', 'Source', 'All relays', 'Attack', 'The page keeps each PDP low enough for the pump to give the flow. It adds relay engines when necessary.', 'A flow above a pump rating gets a caution. More relay engines do not help there.', 'The page does not check the water source.', 'Remove this data')), pt31)
+    sel31 = k.evaluate("(() => { const o = id => [...document.getElementById(id).options].map(x => x.value + ':' + x.textContent); const n = id => document.getElementById(id).getAttribute('aria-label') || (document.getElementById(id).labels[0] || {}).textContent; return [o('pumpAll'), o('pumpS'), o('pumpR')[0], o('pumpA').length, ['pumpAll','pumpS','pumpR','pumpA'].map(n)]; })()")
+    ok('v0.31: the selects hold Not known or All, then the eight ratings with commas, and each has a name', sel31[0] == ['0:Not known','750:750','1000:1,000','1250:1,250','1500:1,500','1750:1,750','2000:2,000','2250:2,250','2500:2,500'] and sel31[1][0] == '0:All' and sel31[2] == '0:All' and sel31[3] == 9 and all(sel31[4]), sel31)
+    ok('v0.31: the diagram has the three marks S, R, A in one row', k.evaluate("[...document.querySelectorAll('#pumpPanel .pdg i')].map(x => x.textContent).join('')") == 'SRA')
+    k.click('#btnPumpsClose'); k.wait_for_timeout(200)
+    ok('v0.31: Close hides the panel, gives back the space, and the focus returns to the button', k.evaluate("[document.getElementById('pumpPanel').hidden, document.getElementById('right').getBoundingClientRect().left, document.activeElement.id, document.getElementById('btnPumps').getAttribute('aria-expanded')]") == [True, 400, 'btnPumps', 'false'])
+    pclick(k); k.keyboard.press('Escape'); k.wait_for_timeout(200)
+    ok('v0.31: Escape closes the panel and gives the focus back to the button', k.evaluate("[document.getElementById('pumpPanel').hidden, document.activeElement.id]") == [True, 'btnPumps'])
+    # all engines 1,500
+    pump31(k, all=1500); k.click('#flowTable tr[data-q="2000"]'); k.wait_for_timeout(300)
+    ft = k.evaluate(FT31); rw = k.evaluate(ROWS31); wn = [e.inner_text() for e in k.locator('#results .warn.bad').all()]
+    nm = ['Source'] + ['Relay %d' % i for i in range(1, 6)]
+    ok('v0.31: all engines 1,500: flows up to 1,500 GPM show Pumps OK with source not checked, 2,000 GPM shows Over pump capacity', all('Pumps OK | source not checked' in ft[str(q)] for q in (500,750,1000,1250,1500)) and 'Over pump capacity' in ft['2000'] and 'source not checked' not in ft['2000'] and 'Pumps OK' not in ft['2000'], ft)
+    ok('v0.31: the over mark is red and the OK mark is green', k.evaluate("[getComputedStyle(document.querySelector('#flowTable tr[data-q=\"2000\"] .pm')).color, getComputedStyle(document.querySelector('#flowTable tr[data-q=\"500\"] .pm.ok')).color]") == ['rgb(179, 38, 30)', 'rgb(34, 114, 58)'])
+    ok('v0.31: 2,000 GPM engine rows: each engine that is over says the PDP, the net, and the capacity', all(('At this PDP (%d PSI net) the pump capacity is about 1,500 GPM' % n) in rw[i] for i, n in enumerate([165,165,165,165,165])) and 'At this PDP (135 PSI net) the pump capacity is about 1,500 GPM' in rw[5], rw)
+    ok('v0.31: 2,000 GPM attack row says the flow is above the pump rating', 'This flow is above the 1,500 GPM pump rating' in rw[6], rw[6])
+    ex = 'Over pump capacity at this PDP. Source: about 1,500 GPM. Relay 1: about 1,500 GPM. Relay 2: about 1,500 GPM. Relay 3: about 1,500 GPM. Relay 4: about 1,500 GPM. Relay 5: about 1,500 GPM. Attack: 1,500 GPM pump. The flow is above the pump rating. More relay engines do not help.'
+    ok('v0.31: the planner shows the caution as a red warning with the engines that are over', ex in wn, wn)
+    k.click('#flowTable tr[data-q="1500"]'); k.wait_for_timeout(300); rw = k.evaluate(ROWS31)
+    ok('v0.31: 1,500 GPM engine rows say the pump is OK at this PDP, and no warning shows', all('1,500 GPM pump, OK at this PDP' in rw[i] for i in range(4)) and '1,500 GPM pump, OK' in rw[4] and 'OK at this PDP' not in rw[4] and k.locator('#results .warn.bad').count() == 0, rw)
+    pd1 = k.evaluate(PD31)
+    ok('v0.31: the pump data does not change any PDP in the result', pd0 == pd1, (pd0, pd1))
+    # Some pumps OK: only the source has a value
+    pump31(k, s=1500); k.click('#flowTable tr[data-q="500"]'); k.wait_for_timeout(300); ft = k.evaluate(FT31); rw = k.evaluate(ROWS31)
+    ok('v0.31: only the source rated: Some pumps OK with source not checked, and never Pumps OK', ft['500'] == 'Source engine alone | Some pumps OK | source not checked' and ft['1000'].startswith('1 relay engine | Some pumps OK') and all('Pumps OK' not in v.replace('Some pumps OK', '') for v in ft.values()), ft)
+    ok('v0.31: only the source rated: the source row has its line and the other engines say no pump data', '1,500 GPM pump, OK at this PDP' in rw[0] and 'no pump data' in rw[-1], rw)
+    k.click('#flowTable tr[data-q="1000"]'); k.wait_for_timeout(300); rw = k.evaluate(ROWS31)
+    ok('v0.31: a relay and the attack engine with no rating say no pump data', 'no pump data' in rw[1] and 'no pump data' in rw[2] and 'no pump data' not in rw[0], rw)
+    # relay and attack values: different engine
+    pump31(k, a=750); k.click('#flowTable tr[data-q="500"]'); k.wait_for_timeout(300); ft = k.evaluate(FT31)
+    ok('v0.31: an attack pump of 750 GPM is over for 1,000 GPM and OK for 500 GPM', 'Over pump capacity' not in ft['500'] and 'Over pump capacity' in ft['1000'] and 'Over pump capacity' in ft['2000'], ft)
+    pump31(k, r=1000); k.click('#flowTable tr[data-q="1250"]'); k.wait_for_timeout(300); rw = k.evaluate(ROWS31)
+    ok('v0.31: a relay rating of 1,000 GPM is over for 1,250 GPM, with the capacity near 1,000 GPM', 'At this PDP (145 PSI net) the pump capacity is about 1,000 GPM' in rw[1] and 'no pump data' in rw[0], rw)
+    # source type: a source that is not a hydrant has no residual at its intake
+    pump31(k, all=2250); k.click('#flowTable tr[data-q="2000"]'); k.wait_for_timeout(300); ft = k.evaluate(FT31)
+    ok('v0.31: a hydrant source: 2,250 GPM pumps are OK at 2,000 GPM', k.evaluate("window.__relay.state.sourceType") == 'Hydrant' and ft['2000'] == '5 relay engines | Pumps OK | source not checked', ft)
+    open_sec(k, 'lay'); k.select_option('#sourceType', 'Draft site'); k.click('#flowTable tr[data-q="2000"]'); k.wait_for_timeout(300); ft = k.evaluate(FT31); rw = k.evaluate(ROWS31)
+    ok('v0.31: a source that is not a hydrant: the source engine net pressure equals its PDP, so it is over', 'Over pump capacity' in ft['2000'] and 'At this PDP (185 PSI net) the pump capacity is about 1,860 GPM' in rw[0] and '2,250 GPM pump, OK at this PDP' in rw[1], (ft['2000'], rw[0]))
+    k.select_option('#sourceType', 'Hydrant')
+    # Remove this data
+    pclick(k) if k.get_attribute('#btnPumps', 'aria-expanded') != 'true' else None
+    k.click('#btnPumpsClear'); k.wait_for_timeout(300)
+    ok('v0.31: Remove this data sets the four values to Not known and removes every mark', k.evaluate("JSON.stringify(window.__relay.state.pumps)") == '{"all":0,"s":0,"r":0,"a":0}' and k.evaluate("['pumpAll','pumpS','pumpR','pumpA'].map(i => document.getElementById(i).value).join()") == '0,0,0,0' and k.locator('#results .pm, #results .pl').count() == 0)
+    k.click('#flowTable tr[data-q="500"]'); k.wait_for_timeout(200); h1 = k.evaluate("document.getElementById('results').innerHTML")
+    pump31(k, all=1500); k.click('#btnPumpsClear'); k.click('#btnPumpsClose'); k.wait_for_timeout(200); h2 = k.evaluate("document.getElementById('results').innerHTML")
+    # proof: fails when a set-then-remove of pump data leaves any change in the HTML of the results
+    ok('v0.31: after set then remove the results HTML equals the HTML with no pump data', h1 == h2 and h1 == h0)
+    k.click('#btnCard'); k.wait_for_timeout(500); c1 = k.evaluate("document.getElementById('cardBody').innerHTML"); k.click('#btnBack'); k.wait_for_timeout(300)
+    ok('v0.31: after set then remove the card HTML equals the card HTML with no pump data', c0 == c1)
+    # card
+    pump31(k, all=1500); k.click('#btnCard'); k.wait_for_timeout(600)
+    cw = k.evaluate(CW31); cb = k.evaluate("[...document.querySelectorAll('#cardBody .blk')].map(b => b.querySelector('.fl b').textContent)")
+    ok('v0.31: the panel closes when the card opens', k.evaluate("[document.getElementById('pumpPanel').hidden, getComputedStyle(document.getElementById('pumpPanel')).display]") == [True, 'none'])
+    # proof: fails when the card does not print the pump caution in the flow block, or prints it in a block that is not over
+    ok('v0.31: the card prints the pump caution in the 2,000 GPM block only, in the same text as the planner', cb == ['500', '1,250', '2,000'] and cw[0] == '' and cw[1] == '' and cw[2] == 'Caution. ' + ex, cw)
+    ok('v0.31: the card footer with pump data names the capacity and says a higher PDP lowers it', k.inner_text('#cardBody .foot') == 'Settings: 5" LDH, maximum PDP 200 PSI, intake 20 PSI, slack 10%, 3,000 ft of hose on each engine, pump capacity: all engines 1,500 GPM. Each PDP is a minimum. A higher PDP lowers the pump capacity. This card does not show the flow the water source can give. Planning aid only. The pump operator sets pressures from the gauges on scene.', k.inner_text('#cardBody .foot'))
+    k.screenshot(path='out/v31_card.png'); k.click('#btnBack'); k.wait_for_timeout(300)
+    pclick(k); k.click('#btnSettings'); k.wait_for_timeout(200)
+    ok('v0.31: the Settings view closes the panel', k.evaluate("document.getElementById('pumpPanel').hidden") is True); to_plan(k)
+    # plan file round trip
+    pump31(k, all=1500, s=2000, r=1250, a=1750); k.click('#btnPumpsClose')
+    with k.expect_download() as dl31: k.click('#btnSave')
+    sv = json.loads(pathlib.Path(dl31.value.path()).read_text())
+    ok('v0.31: the plan file holds the four pump values', sv.get('pumps') == {'all':1500,'s':2000,'r':1250,'a':1750}, sv.get('pumps'))
+    f31 = pathlib.Path('out/plan31-saved.json'); f31.write_text(json.dumps(sv))
+    k2 = fresh(); k2.goto(test_html.resolve().as_uri()); k2.wait_for_timeout(700); open28(k2, str(f31))
+    ok('v0.31: opening the file gives the same pump data, the selects show it, and the status has no note', k2.evaluate("JSON.stringify(window.__relay.state.pumps)") == '{"all":1500,"s":2000,"r":1250,"a":1750}' and k2.evaluate("['pumpAll','pumpS','pumpR','pumpA'].map(i => document.getElementById(i).value).join()") == '1500,2000,1250,1750' and k2.inner_text('#status').startswith('Route calculated') and k2.locator('#flowTable .pm').count() > 0, k2.inner_text('#status'))
+    k2.close()
+    k3 = fresh(); k3.goto(test_html.resolve().as_uri()); k3.wait_for_timeout(700)
+    open28(k3, plan28('P31 bad', R4, pumps={'all':1234, 's':1500, 'r':'x', 'a':-5}, **B31))
+    b31 = k3.evaluate("[JSON.stringify(window.__relay.state.pumps), document.getElementById('status').textContent, document.getElementById('status').className, document.getElementById('pumpAll').value, document.getElementById('pumpS').value]")
+    ok('v0.31: bad pump values become Not known, the good one stays, and the status names pump capacity one time', b31[0] == '{"all":0,"s":1500,"r":0,"a":0}' and b31[1] == 'Plan opened. 1 setting in the file was not valid: pump capacity. The page does not use it. Check step 2.' and b31[2] == 'err' and b31[3:] == ['0', '1500'], b31)
+    k3.close()
+    k3 = fresh(); k3.goto(test_html.resolve().as_uri()); k3.wait_for_timeout(700)
+    open28(k3, plan28('P31 none', R4, **B31))
+    ok('v0.31: a file with no pumps field gives Not known and no note', k3.evaluate("JSON.stringify(window.__relay.state.pumps)") == '{"all":0,"s":0,"r":0,"a":0}' and k3.inner_text('#status').startswith('Route calculated') and k3.locator('#results .pm').count() == 0)
+    k3.close()
+    k3 = fresh(); k3.goto(test_html.resolve().as_uri()); k3.wait_for_timeout(700)
+    open28(k3, plan28('P31 bad2', R4, pumps='lots', settings={'cap':999, 'hosePerEngine':3000}))
+    ok('v0.31: pump capacity joins the other bad values in one status line', 'not valid: maximum PDP, pump capacity.' in k3.inner_text('#status') and k3.evaluate("JSON.stringify(window.__relay.state.pumps)") == '{"all":0,"s":0,"r":0,"a":0}', k3.inner_text('#status'))
+    k3.close()
+    # Clear
+    pump31(k, all=1500); k.click('#btnPumpsClose'); open_sec(k, 'route'); k.click('#btnClear'); cf = k.inner_text('#clearBox')
+    ok('v0.31: the Clear question says that the pump capacity goes too', 'The pre-plan name and the notes go too. The settings go back to your defaults. The pump capacity goes too.' in cf, cf)
+    k.click('#btnClearYes'); k.wait_for_timeout(300)
+    ok('v0.31: Clear removes the pump data', k.evaluate("JSON.stringify(window.__relay.state.pumps)") == '{"all":0,"s":0,"r":0,"a":0}' and k.evaluate("document.getElementById('pumpAll').value") == '0')
+    k.close()
+    # phone
+    GATE['zmul'] = 1
+    ph = b.new_context(viewport={'width':390,'height':800}, has_touch=True, is_mobile=True); pp = ph.new_page(); pp.add_init_script(SEEN)
+    pp.on('pageerror', lambda e: errors.append('PAGEERROR '+str(e))); pp.route('**/*', handle); pp.goto(test_html.resolve().as_uri()); pp.wait_for_timeout(700)
+    open28(pp, plan28('P31 phone', R4, **B31))
+    pclick(pp); pp.wait_for_timeout(300)
+    ph31 = pp.evaluate("(() => { const p=document.getElementById('pumpPanel'), r=p.getBoundingClientRect(), e=document.elementFromPoint(innerWidth/2, innerHeight/2); return [getComputedStyle(p).position, r.left, r.top, r.width == innerWidth, r.height == innerHeight, p.contains(e), p.scrollHeight >= p.clientHeight, +getComputedStyle(p).zIndex > 1000]; })()")
+    ok('v0.31: on a phone the panel covers the whole screen above the map', ph31 == ['fixed', 0, 0, True, True, True, True, True], ph31)
+    pp.screenshot(path='out/v31_phone.png'); pp.click('#btnPumpsClose'); pp.wait_for_timeout(300)
+    ok('v0.31: on a phone Close returns to the page', pp.evaluate("[document.getElementById('pumpPanel').hidden, document.activeElement.id, document.elementFromPoint(innerWidth/2, 20) !== null]") == [True, 'btnPumps', True])
+    ph.close()
+    eAR = len(errors)
+    # v0.31: add and remove a relay engine by hand (selected flow only)
+    R21 = [(0, 0), (700, 0), (1400, 0), (2100, 0)]; B21 = dict(settings={'cap':200,'hosePerEngine':3000})  # 1,500 GPM: 2 relays at PDP 190; with 1,500 pumps: 3 relays
+    RLY31 = "JSON.stringify([500,750,1000,1250,1500,2000].map(q => window.__relay.state.results[q].relays.length))"
+    AUTO31 = "window.__relay.state.results[window.__relay.state.flow].auto"
+    WARN31 = "[...document.querySelectorAll('#results .warn')].map(e => e.innerText)"
+    a = fresh(); a.goto(test_html.resolve().as_uri()); a.wait_for_timeout(600)
+    ok('v0.31: with no route there is no Add button, no Remove button and no hint', a.locator('#btnAddRelay, .rmRelay').count() == 0 and 'Add relay engine' not in a.inner_text('#results'))
+    open28(a, plan28('P31 add', R21, **B21)); a.click('#flowTable tr[data-q="1500"]'); a.wait_for_timeout(300)
+    n0 = json.loads(a.evaluate(RLY31)); i1 = n0[4]
+    ok('v0.31: a result shows the Add button and its hint under the engine rows', a.inner_text('#btnAddRelay') == '+ Add relay engine' and a.evaluate("(() => { const b=document.getElementById('btnAddRelay'), h=b.nextElementSibling, e=b.previousElementSibling; return h.className == 'hint' && h.textContent == 'The page puts the new engine at the middle of the longest hose section. Drag it on the map to move it.' && e.classList.contains('en') && b.getBoundingClientRect().width > 300; })()"), n0)
+    ok('v0.31: each relay row has a Remove button with a name, and the Source and Attack rows have none', a.evaluate("[...document.querySelectorAll('#results .en')].map(e => e.querySelectorAll('.rmRelay').length + ':' + [...e.querySelectorAll('.rmRelay')].map(b => b.textContent + b.getAttribute('aria-label') + b.dataset.k).join())").__len__() == i1 + 2 and a.evaluate("[...document.querySelectorAll('#results .en')].map(e => e.querySelectorAll('.rmRelay').length).join('')") == '0' + '1' * i1 + '0' and a.get_attribute('.rmRelay >> nth=0', 'aria-label') == 'Remove Relay 1', a.evaluate("[...document.querySelectorAll('#results .en')].map(e => e.querySelectorAll('.rmRelay').length).join('')"))
+    ok('v0.31: with no hand change the results have no moved-by-hand warning', not any('by hand' in w for w in a.evaluate(WARN31)) and a.evaluate(AUTO31) is True)
+    pre = a.evaluate("({r: window.__relay.state.results[1500].relays, h: window.__relay.state.profile.h})")
+    a.click('#btnAddRelay'); a.wait_for_timeout(500); n1 = json.loads(a.evaluate(RLY31))
+    ok('v0.31: Add gives one more relay for the selected flow only', n1[4] == i1 + 1 and [x for j, x in enumerate(n1) if j != 4] == [x for j, x in enumerate(n0) if j != 4], (n0, n1))
+    ok('v0.31: after Add the layout is by hand, the warning and Reset show, and the focus is on Add', a.evaluate(AUTO31) is False and any('Relay positions for this flow were moved by hand.' in w and 'Reset to automatic' in w for w in a.evaluate(WARN31)) and a.evaluate("document.activeElement.id") == 'btnAddRelay')
+    pos = [0] + pre['r'] + [len(pre['h']) - 1]; sec = max(range(len(pos) - 1), key=lambda t: pre['h'][pos[t+1]] - pre['h'][pos[t]]); mid = (pre['h'][pos[sec]] + pre['h'][pos[sec+1]]) / 2
+    now = a.evaluate("window.__relay.state.results[1500].relays"); new = [x for x in now if x not in pre['r']]
+    ok('v0.31: the new engine sits in the longest hose section, at its middle (within one sample)', len(new) == 1 and pos[sec] < new[0] < pos[sec+1] and abs(pre['h'][new[0]] - mid) <= 30, (pre['r'], now, mid, [pre['h'][x] for x in new]))
+    ok('v0.31: the undo box says Relay engine added.', a.evaluate(UDT) == 'Relay engine added.', a.evaluate(UDT))
+    a.click('.ud button'); a.wait_for_timeout(500)
+    ok('v0.31: Undo takes the added engine back', json.loads(a.evaluate(RLY31)) == n0 and a.evaluate(AUTO31) is True and a.evaluate("JSON.stringify(window.__relay.state.manual)") == '{}')
+    a.click('.rmRelay >> nth=0'); a.wait_for_timeout(500); n2 = json.loads(a.evaluate(RLY31))
+    ok('v0.31: Remove in a row gives one fewer relay for this flow only, by hand, with the focus on Add and the undo text', n2[4] == i1 - 1 and [x for j, x in enumerate(n2) if j != 4] == [x for j, x in enumerate(n0) if j != 4] and a.evaluate(AUTO31) is False and a.evaluate("document.activeElement.id") == 'btnAddRelay' and a.evaluate(UDT) == 'Relay engine removed.', (n0, n2, a.evaluate(UDT)))
+    a.click('#btnAuto'); a.wait_for_timeout(400)
+    ok('v0.31: Reset to automatic gives the automatic count again', json.loads(a.evaluate(RLY31)) == n0 and a.evaluate(AUTO31) is True and not any('by hand' in w for w in a.evaluate(WARN31)))
+    # the map: a click on a relay engine opens the popup with Remove
+    def mclick(sel):
+        bb = a.locator(sel).first.bounding_box(); a.mouse.click(bb['x']+bb['width']/2, bb['y']+bb['height']/2); a.wait_for_timeout(500)
+    mclick('.em.R')
+    pt = a.evaluate("(() => { const p=document.querySelector('.leaflet-popup'); return p ? [p.innerText.replace(/\\n/g,' '), !!document.getElementById('btnPopRemove'), document.getElementById('btnPopRemove') && document.getElementById('btnPopRemove').className] : null; })()")
+    ok('v0.31: a click on a relay engine opens the popup with the number, the PDP and the Remove button', pt is not None and pt[0].startswith('Relay 1 · PDP ') and 'Remove relay engine' in pt[0] and pt[1] and pt[2] == 'btn small', pt)
+    a.click('#btnPopRemove'); a.wait_for_timeout(500)
+    ok('v0.31: the popup button removes that engine, closes the popup, and the layout is by hand', json.loads(a.evaluate(RLY31))[4] == i1 - 1 and a.locator('.leaflet-popup').count() == 0 and a.evaluate(AUTO31) is False and a.evaluate(UDT) == 'Relay engine removed.')
+    a.click('.ud button'); a.wait_for_timeout(400); a.click('#btnAuto') if a.locator('#btnAuto').count() else None; a.wait_for_timeout(300)
+    # a drag still works and opens no popup
+    bb = a.locator('.em.R').first.bounding_box(); x0, y0 = bb['x']+bb['width']/2, bb['y']+bb['height']/2
+    r0 = a.evaluate("JSON.stringify(window.__relay.state.results[1500].relays)")
+    a.mouse.move(x0, y0); a.mouse.down(); a.mouse.move(x0+40, y0+30, steps=8); a.mouse.up(); a.wait_for_timeout(700)
+    ok('v0.31: a drag moves a relay engine and opens no popup', a.evaluate("JSON.stringify(window.__relay.state.results[1500].relays)") != r0 and a.locator('.leaflet-popup').count() == 0 and a.evaluate(AUTO31) is False and a.evaluate(UDT) == 'Engine moved.', (r0, a.evaluate("JSON.stringify(window.__relay.state.results[1500].relays)")))
+    a.click('#btnAuto'); a.wait_for_timeout(300)
+    # no room: every sample is a relay
+    a.evaluate("(() => { const s=window.__relay.state, n=s.profile.n, m=[]; for (let i=1;i<n-1;i++) m.push(i); s.manual[1500]=m; })()")
+    pclick(a); a.select_option('#pumpAll', '1500'); a.wait_for_timeout(300); a.click('#btnPumpsClear'); a.click('#btnPumpsClose'); a.wait_for_timeout(200)
+    nb = a.evaluate(RLY31); a.click('#btnAddRelay'); a.wait_for_timeout(300)
+    ok('v0.31: with no free sample, Add does nothing and the status says so in red', a.evaluate(RLY31) == nb and a.inner_text('#status') == 'No room for one more relay engine.' and a.get_attribute('#status', 'class') == 'err', a.inner_text('#status'))
+    a.click('#btnAuto'); a.wait_for_timeout(300)
+    # the card
+    a.click('#btnCard'); a.wait_for_timeout(600)
+    mclick('.em.R')
+    ok('v0.31: the card preview has no Add or Remove button and a click on a relay opens no popup', a.locator('#btnAddRelay, .rmRelay').count() == 0 and a.locator('.leaflet-popup').count() == 0 and a.locator('#btnPopRemove').count() == 0, a.locator('.leaflet-popup').count())
+    a.click('#btnBack'); a.wait_for_timeout(400)
+    ok('v0.31: back in the planner the Add button shows again', a.locator('#btnAddRelay').count() == 1 and a.locator('.rmRelay').count() == i1)
+    # the two warning texts
+    a.click('.rmRelay >> nth=0'); a.click('.rmRelay >> nth=0'); a.wait_for_timeout(400)
+    wn = [w for w in a.evaluate(WARN31)]
+    ok('v0.31: a hand layout over the limit says to move, add or reset', 'This layout needs more than 200 PSI. Move a relay engine, select Add relay engine, or select Reset to automatic.' in wn, wn)
+    a.click('#btnAuto'); a.wait_for_timeout(300)
+    # pump data: the page adds relay engines by itself. 1,500 GPM with a 1,500 GPM pump at PDP 190 is over (net 170 PSI).
+    a.click('#flowTable tr[data-q="1500"]'); a.wait_for_timeout(200)
+    pdp0 = a.evaluate("JSON.stringify(window.__relay.state.results[1500].segs.map(g => g.pdp))")
+    pump31(a, all=1500); n3 = json.loads(a.evaluate(RLY31)); ft = a.evaluate(FT31)
+    ok('v0.31: pumps 1,500 and a 1,500 GPM flow that needed PDP 190: the page adds a relay engine itself and the flow shows Pumps OK', min(json.loads(pdp0)) > 185 and n3[4] == n0[4] + 1 and 'Pumps OK' in ft['1500'] and 'Over pump capacity' not in ft['1500'] and a.evaluate(AUTO31) is True and max(json.loads(a.evaluate("JSON.stringify(window.__relay.state.results[1500].segs.map(g => g.pdp))"))) <= 185, (pdp0, n0, n3, ft['1500']))
+    ok('v0.31: the flows that did not need it keep their counts', [x for j, x in enumerate(n3) if j != 4] == [x for j, x in enumerate(n0) if j != 4] or all(n3[j] >= n0[j] for j in range(6)), (n0, n3))
+    pump31(a, all=1250); ft = a.evaluate(FT31); wn = a.evaluate(WARN31)
+    ok('v0.31: pumps 1,250 and 1,500 GPM: the row shows Over pump capacity and the warning ends with the sentence that more relays do not help', 'Over pump capacity' in ft['1500'] and any(w.endswith('The flow is above the pump rating. More relay engines do not help.') for w in wn), (ft['1500'], wn))
+    pump31(a, all=1500); a.click('.rmRelay >> nth=0'); a.wait_for_timeout(400); ft = a.evaluate(FT31); wn = a.evaluate(WARN31)
+    ok('v0.31: a hand layout with a PDP above the pump limit shows Over pump capacity and no sentence about the pump rating', 'Over pump capacity' in ft['1500'] and any(w.startswith('Over pump capacity at this PDP.') for w in wn) and not any('above the pump rating' in w for w in wn), (ft['1500'], wn))
+    a.click('#btnAuto'); a.wait_for_timeout(300)
+    pclick(a) if a.get_attribute('#btnPumps', 'aria-expanded') != 'true' else None
+    a.click('#btnPumpsClear'); a.click('#btnPumpsClose'); a.wait_for_timeout(400)
+    ok('v0.31: removing the pump data gives the first counts again', json.loads(a.evaluate(RLY31)) == n0 and a.evaluate(AUTO31) is True, (n0, a.evaluate(RLY31)))
+    a.close()
+    # the two over-limit warning texts. A very steep stand-in ground makes 2,000 GPM impossible at 150 PSI.
+    GATE['zmul'] = 400
+    a = fresh(); a.goto(test_html.resolve().as_uri()); a.wait_for_timeout(600)
+    open28(a, plan28('P31 steep', [(0, 0), (0, 700), (0, 1400)], settings={'cap':150,'hosePerEngine':3000})); a.click('#flowTable tr[data-q="2000"]'); a.wait_for_timeout(300)
+    ok('v0.31: an automatic layout with no solution says the page found none and what to do', 'The page found no layout for this flow at 150 PSI. Lower the flow, or raise the maximum PDP in step 2.' in a.evaluate(WARN31) and a.evaluate(AUTO31) is True, a.evaluate(WARN31))
+    a.click('#flowTable tr[data-q="1500"]'); a.wait_for_timeout(200)
+    for _ in range(60):
+        if a.locator('.rmRelay').count() == 0 or any(w.startswith('This layout needs more than') for w in a.evaluate(WARN31)): break
+        a.click('.rmRelay >> nth=0'); a.wait_for_timeout(120)
+    wn = a.evaluate(WARN31)
+    ok('v0.31: a hand layout over the limit says to move, add or reset', 'This layout needs more than 150 PSI. Move a relay engine, select Add relay engine, or select Reset to automatic.' in wn, wn)
+    a.close(); GATE['zmul'] = 1
+    # ---- v0.31 polish: pump text in the card footer, caution on the Not practical block, phone card bar, caution summary button ----
+    ePo = len(errors)
+    GATE['zmul'] = 1; GATE['elev'] = 'ok'
+    FOOT = "document.querySelector('#cardBody .foot').innerText"
+    FOOT_NO = 'Settings: 5" LDH, maximum PDP 200 PSI, intake 20 PSI, slack 10%, 3,000 ft of hose on each engine. Each PDP is a minimum. This card does not show the flow the water source can give. Planning aid only. The pump operator sets pressures from the gauges on scene.'
+    TAIL = ' This card does not show the flow the water source can give. Planning aid only. The pump operator sets pressures from the gauges on scene.'
+    NP31 = "[...document.querySelectorAll('#cardBody .blk')].map(b => [b.querySelector('.fl b').textContent, !!b.querySelector('.np'), b.querySelector('.cw') ? b.querySelector('.cw').innerText : null])"
+    CS31 = "(() => { const b=document.getElementById('btnCautions'); return b ? b.textContent : null; })()"
+    def card31(q): q.click('#btnCard'); q.wait_for_timeout(600)
+    def back31(q): q.click('#btnBack'); q.wait_for_timeout(300)
+    f = fresh(); f.goto(test_html.resolve().as_uri()); f.wait_for_timeout(700)
+    open28(f, plan28('P31 foot', R4, **B31))
+    card31(f); t_no = f.evaluate(FOOT); back31(f)
+    ok('v0.31: footer with no pump data is the same as before', t_no == FOOT_NO, t_no)
+    pump31(f, all=1500); f.click('#btnPumpsClose'); card31(f); t_all = f.evaluate(FOOT); back31(f)
+    ok('v0.31: footer with pump all 1,500 names the capacity and says a higher PDP lowers it', t_all == 'Settings: 5" LDH, maximum PDP 200 PSI, intake 20 PSI, slack 10%, 3,000 ft of hose on each engine, pump capacity: all engines 1,500 GPM. Each PDP is a minimum. A higher PDP lowers the pump capacity.' + TAIL, t_all)
+    pump31(f, all=1500, s=2000); f.click('#btnPumpsClose'); card31(f); t_s = f.evaluate(FOOT); back31(f)
+    ok('v0.31: footer with all 1,500 and source 2,000 adds the source value only', 'pump capacity: all engines 1,500 GPM, source 2,000 GPM. Each PDP is a minimum. A higher PDP lowers the pump capacity.' in t_s and 'relays ' not in t_s and 'attack ' not in t_s, t_s)
+    pump31(f, all=1500, s=1500, r=1250, a=1750); f.click('#btnPumpsClose'); card31(f); t_m = f.evaluate(FOOT); back31(f)
+    ok('v0.31: footer lists relays and attack when they differ, and leaves out the source when it equals all', 'pump capacity: all engines 1,500 GPM, relays 1,250 GPM, attack 1,750 GPM. Each PDP' in t_m and 'source' not in t_m.split('pump capacity')[1].split('Each PDP')[0], t_m)
+    pump31(f); f.click('#btnPumpsClose'); card31(f); t_z = f.evaluate(FOOT); back31(f)
+    ok('v0.31: footer goes back to the plain text when the pump data is removed', t_z == FOOT_NO, t_z)
+    f.close()
+    # Not practical block: a long route where 2,000 GPM needs more than 5 relay engines
+    R6 = [(0, 0), (800, 0), (1600, 0), (2400, 0), (3200, 0), (4000, 0)]
+    f = fresh(); f.goto(test_html.resolve().as_uri()); f.wait_for_timeout(700)
+    open28(f, plan28('P31 np', R6, **B31)); card31(f); n_no = f.evaluate(NP31); back31(f)
+    ok('v0.31: Not practical block with no caution prints no caution line', n_no[2][0] == '2,000' and n_no[2][1] is True and n_no[2][2] is None, n_no)
+    pump31(f, all=1500); f.click('#btnPumpsClose'); card31(f); n_p = f.evaluate(NP31); back31(f)
+    ok('v0.31: Not practical block prints the pump caution that ends with More relay engines do not help.', n_p[2][1] is True and n_p[2][2] is not None and n_p[2][2].startswith('Caution. ') and n_p[2][2].endswith('More relay engines do not help.'), n_p)
+    ok('v0.31: only the Not practical block gets the caution here', n_p[0][2] is None and n_p[1][2] is None, n_p)
+    f.close()
+    # the caution summary button (planner)
+    f = fresh(); f.set_viewport_size({'width':1280,'height':600}); f.goto(test_html.resolve().as_uri()); f.wait_for_timeout(700)
+    open28(f, plan28('P31 cs', R21, **B21)); f.click('#flowTable tr[data-q="1500"]'); f.wait_for_timeout(300)
+    ok('v0.31: with no caution there is no caution button', f.locator('#btnCautions').count() == 0 and f.evaluate("document.querySelectorAll('#results .warn').length") == 0, f.evaluate(CS31))
+    f.click('#btnAddRelay'); f.wait_for_timeout(500)
+    ok('v0.31: after one hand change the button says 1 caution for 1,500 GPM', f.evaluate(CS31) == '1 caution for 1,500 GPM. Show them ↓' and f.evaluate("document.querySelectorAll('#results .warn').length") == 1, f.evaluate(CS31))
+    pump31(f, all=1250); f.click('#btnPumpsClose'); f.wait_for_timeout(300)
+    cs2 = f.evaluate(CS31); nw2 = f.evaluate("document.querySelectorAll('#results .warn').length")
+    ok('v0.31: two or more cautions give a plural count that equals the number of caution boxes', cs2 is not None and re.match(r'^([2-9]) cautions for 1,500 GPM\. Show them ↓$', cs2) is not None and int(cs2[0]) == nw2, (cs2, nw2))
+    f.evaluate("document.getElementById('side').scrollTop = 0"); f.wait_for_timeout(200)
+    w0 = f.evaluate("(() => { const s=document.getElementById('side').getBoundingClientRect(), w=document.querySelector('#results .warn').getBoundingClientRect(); return w.top >= s.top && w.bottom <= s.bottom; })()")
+    f.evaluate("document.getElementById('btnCautions').click()"); f.wait_for_timeout(1200)
+    w1 = f.evaluate("(() => { const sd=document.getElementById('side'), s=sd.getBoundingClientRect(), w=document.querySelector('#results .warn').getBoundingClientRect(); return [w.top >= s.top && w.bottom <= s.bottom, sd.scrollTop]; })()")
+    ok('v0.31: a click on the caution button brings the first warning box into the visible part of the side bar (it was out of view before)', w0 is False and w1[0] is True and w1[1] > 0, (w0, w1))
+    f.close()
+    # screenshots: the planner with cautions (1280x800) and the phone card
+    f = fresh(); f.set_viewport_size({'width':1280,'height':800}); f.goto(test_html.resolve().as_uri()); f.wait_for_timeout(700)
+    open28(f, plan28('P31 shot', R21, **B21)); f.click('#flowTable tr[data-q="1500"]'); f.wait_for_timeout(300)
+    f.click('#btnAddRelay'); f.wait_for_timeout(500); pump31(f, all=1250); f.click('#btnPumpsClose'); f.wait_for_timeout(300)
+    f.evaluate("(() => { const sd=document.getElementById('side'), t=document.getElementById('flowTable'); sd.scrollTop = t.getBoundingClientRect().top - sd.getBoundingClientRect().top + sd.scrollTop - 12; })()"); f.wait_for_timeout(300)
+    f.screenshot(path='docs/mockups/v0.31-polish-built-cautions.png')
+    card31(f)
+    bar = f.evaluate("document.getElementById('cardBar').getBoundingClientRect().height")
+    ok('v0.31: at 1280 px the card bar is still one line', bar < 60, bar)
+    f.close()
+    ph = b.new_context(viewport={'width':375,'height':812}, has_touch=True, is_mobile=True); pp = ph.new_page(); pp.add_init_script(SEEN)
+    pp.on('console', lambda m: errors.append(m.text) if m.type=='error' else None); pp.on('pageerror', lambda e: errors.append('PAGEERROR '+str(e))); pp.route('**/*', handle); pp.goto(test_html.resolve().as_uri()); pp.wait_for_timeout(700)
+    open28(pp, plan28('P31 phone card', R4, **B31)); pp.evaluate("document.getElementById('btnCard').click()"); pp.wait_for_timeout(700); pp.evaluate("window.scrollTo(0, 0)"); pp.wait_for_timeout(200)
+    pb = pp.evaluate("(() => { const r = id => document.getElementById(id).getBoundingClientRect(), p = r('btnPrint'), k = r('btnBack'), bar = r('cardBar'), t = document.querySelector('#cardBar > b').getBoundingClientRect(); return {print:[p.left, p.right], back:[k.left, k.right], bar:[bar.top, bar.bottom, bar.height], head:r('cardHead').top, title:[t.left, t.right], vw:innerWidth, sx:document.documentElement.scrollWidth}; })()")
+    pb = pp.evaluate("(() => { const r = id => document.getElementById(id).getBoundingClientRect(), p = r('btnPrint'), k = r('btnBack'), a = document.getElementById('app'); return {print:[p.left, p.right], back:[k.left, k.right], barBottom:r('cardBar').bottom, head:r('cardHead').top, iw:innerWidth, sw:document.documentElement.scrollWidth, app:[a.scrollWidth, a.clientWidth]}; })()")
+    ok('v0.31: mobile 375 px: the document stays 375 px wide, Print and Back are inside 0..375', pb['iw'] == 375 and pb['sw'] == 375 and 0 <= pb['print'][0] and pb['print'][1] <= 375 and 0 <= pb['back'][0] and pb['back'][1] <= 375, pb)
+    ok('v0.31: mobile 375 px: the card starts at or below the bar, and #app scrolls sideways', pb['head'] >= pb['barBottom'] - 0.5 and pb['app'][0] > pb['app'][1], pb)
+    pp.screenshot(path='docs/mockups/v0.31-polish-built-phone-card.png')
+    ph.close()
+    pr = fresh(); pr.set_viewport_size({'width':816,'height':900}); pr.goto(test_html.resolve().as_uri()); pr.wait_for_timeout(500)
+    pr.evaluate("document.body.classList.add('card')"); pr.emulate_media(media='print')
+    ok('v0.31: with print media at 816 px wide the card area has margin-top 0', pr.evaluate("[matchMedia('(max-width:900px)').matches, getComputedStyle(document.getElementById('right')).marginTop]") == [True, '0px'], pr.evaluate("getComputedStyle(document.getElementById('right')).marginTop"))
+    pr.close()
+    ok('no page errors in the v0.31 polish checks', not [e for e in errors[ePo:] if 'Failed to load resource' not in e], errors[ePo:][:3])
+    ok('no page errors in the v0.31 add and remove checks', not [e for e in errors[eAR:] if 'Failed to load resource' not in e], errors[eAR:][:3])
+    ok('no page errors in the v0.31 phase', not [e for e in errors[e31:] if 'Failed to load resource' not in e], errors[e31:][:3])
     ok('no page errors in the v0.30 phase', not [e for e in errors[e30:] if 'Failed to load resource' not in e], errors[e30:][:3])
     ok('no page errors in the v0.28 phase', not [e for e in errors[e28:] if 'Failed to load resource' not in e], errors[e28:][:3])
     ok('no page errors in the v0.27 phase', not [e for e in errors[e27:] if 'Failed to load resource' not in e], errors[e27:][:3])
