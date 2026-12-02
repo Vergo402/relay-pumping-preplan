@@ -1,6 +1,6 @@
 {
   "name": "relay-pumping-preplan",
-  "version": "0.32.0",
+  "version": "0.33.0",
   "private": true,
   "description": "Relay pumping pre-plan: one HTML page that plans a long supply line lay with relay engines.",
   "scripts": {
@@ -9,6 +9,7 @@
     "test:ui": "python3 build.py && .venv/bin/python tests/test_ui.py \"dist/Relay Pumping Pre-plan.html\""
   },
   "dependencies": {
-    "leaflet": "1.9.4"
+    "leaflet": "1.9.4",
+    "qrcode-generator": "2.0.4"
   }
 }

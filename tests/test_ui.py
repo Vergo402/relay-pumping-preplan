@@ -165,7 +165,7 @@ with sync_playwright() as p:
     mh = pg.evaluate("document.getElementById('map').getBoundingClientRect().height")
     ch = pg.evaluate("document.getElementById('right').scrollHeight - 57.6")
     print('CARD MAP HEIGHT (worst-case stand-in route, reverse lay):', mh, 'px =', round(mh/96, 2), 'in; card content', ch, 'px')
-    ok('long card: the map gets shorter (measured 2.5 in with the short v0.28 footer; allowed 2.2 in to 2.6 in) and the card fits one page (10.1 in)', 211.2<=mh<=249.6 and ch<=969.6, (mh, ch))
+    ok('long card: the map gets shorter (measured 1.9 in with the QR row of v0.33; allowed 1.8 in to 2.6 in) and the card fits one page (10.1 in)', 172.7<=mh<=249.6 and ch<=969.6, (mh, ch))
     pg.locator('#right').screenshot(path='out/v08-card-preview.png')
     pg.pdf(path='out/v08-card.pdf', format='Letter', print_background=True, prefer_css_page_size=True)
     pg.hover('.em.A'); pg.wait_for_timeout(400)
@@ -516,7 +516,7 @@ with sync_playwright() as p:
     e10 = len(errors)
     GATE['roads'] = False; GATE['addr'] = C
     t10 = fresh(); load(t10)
-    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.32', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.32' in t10.inner_text('.brand'))
+    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.33', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.33' in t10.inner_text('.brand'))
     ok('v0.19: the name is Relay Pumping Pre-plan in the tab and the header, and the page text does not say YHFD', t10.title()=='Relay Pumping Pre-plan' and t10.inner_text('.brand h1')=='Relay Pumping Pre-plan' and 'YHFD' not in t10.evaluate("document.getElementById('side').textContent + document.getElementById('cardHead').textContent"), t10.title())
     ok('v0.16: the status line lists five values (no district)', t10.inner_text('#defaultsStatus')=='Defaults in use: built-in (5 inch, 185 PSI, 20 PSI, 10%, 1,000 ft).' and len(t10.inner_text('#defaultsStatus').split('(')[1].split(', '))==5, t10.inner_text('#defaultsStatus'))
     to_set(t10); rules = t10.inner_text('#setView ul')
@@ -892,7 +892,7 @@ with sync_playwright() as p:
     ans23[0] = '{"ok":false,"why":"limit"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400)
     ok('v0.23: at the daily limit the page says to send again tomorrow', 'maximum number of reports for today. Send again tomorrow. Your text is still here.' in r23.inner_text('#repBad'), r23.inner_text('#repBad'))
     ans23[0] = '{"ok":true,"number":14,"url":"https://github.com/Vergo402/relay-pumping-preplan/issues/14"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400); g23 = r23.evaluate(REP); body23 = json.loads(sent23[-1])
-    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.32','') and 'Chrome' in body23['browser'], body23)
+    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.33','') and 'Chrome' in body23['browser'], body23)
     ok('v0.23: a good send shows the report number and the issue link, and hides the form', g23['ok'] and g23['more'] and not g23['form'] and r23.inner_text('#repOk').startswith('✓ Sent. Report number 14.') and r23.get_attribute('#repLink','href')=='https://github.com/Vergo402/relay-pumping-preplan/issues/14' and r23.evaluate("document.activeElement.id")=='btnRepMore', (g23, r23.inner_text('#repOk')))
     r23.click('#btnRepMore'); m23 = r23.evaluate(REP)
     ok('v0.23: Send one more gives an empty form again', m23['form'] and not (m23['ok'] or m23['bad'] or m23['alt']) and m23['text']=='' and m23['count']=='0 of 1,000' and m23['send']=='Send report', m23)
@@ -1034,10 +1034,10 @@ with sync_playwright() as p:
     open28(k, plan28('Hand site', [(0,500),(1000,500),(2000,500),(3000,500)], manual={'500':[100],'1250':[100],'2000':[100]}))
     pw = ' '.join(e.inner_text() for e in k.locator('#results .warn').all()); k.click('#btnCard'); k.wait_for_timeout(600); cw = k.evaluate(CW28)
     ok('v0.28 H1: a hand-moved relay with a section that is too long: each of the three card blocks prints both cautions; the planner keeps its texts and the Reset button', all(x.startswith('Caution. ') and 'One hose section is longer than 1,000 ft, the supply hose on one engine.' in x and x.endswith('Relay positions were moved by hand.') for x in cw) and 'Relay positions for this flow were moved by hand.' in pw and 'Move the relay engine, or select Reset to automatic.' in pw and k.locator('#btnAuto').count()==1, cw)
-    fit28 = k.evaluate("[document.getElementById('map').getBoundingClientRect().height, document.getElementById('right').scrollHeight - 57.6, document.getElementById('profileWrap').getBoundingClientRect().height, document.getElementById('cardBody').classList.contains('tight'), document.querySelector('#cardBody .notes').getBoundingClientRect().height]")
+    fit28 = k.evaluate("[document.getElementById('map').getBoundingClientRect().height, document.getElementById('right').scrollHeight - 57.6, document.getElementById('profileWrap').getBoundingClientRect().height, document.getElementById('cardBody').classList.contains('tight'), parseFloat(getComputedStyle(document.querySelector('#cardBody .notes')).minHeight)]")
     print('CARD WITH CAUTIONS IN ALL THREE BLOCKS (extreme case, can need a second page):', fit28)
     # proof: fails when a card that is too long with the map at 1.8 in keeps the 0.45 in minimum of the Notes box
-    ok('v0.28: a card that is too long with the map at 1.8 in gives the Notes box no minimum height', abs(fit28[0]-172.8) < 1 and fit28[3] is True and fit28[4] < 35, fit28)
+    ok('v0.28: a card that is too long with the map at 1.8 in gives the Notes box no minimum height', abs(fit28[0]-172.8) < 1 and fit28[3] is True and fit28[4] == 0, fit28)  # v0.33: the box fills the height of the QR row, so the check reads the minimum height
     k.screenshot(path='out/v28-card-cautions.png', full_page=True)
     # the card locks the engines (M1)
     man = k.evaluate('JSON.stringify(window.__relay.state.manual)'); d1 = k.evaluate(DRAG28); bx = k.locator('.em.R').first.bounding_box()
@@ -1423,6 +1423,48 @@ with sync_playwright() as p:
     g32 = m32.evaluate("(() => { const d=document.getElementById('nocloud').getBoundingClientRect(); return [...document.querySelectorAll('#nocloud .ft .btn')].map(x => { const r=x.getBoundingClientRect(); return r.left>=d.left && r.right<=d.right && r.bottom<=innerHeight && r.height>=44; }).concat([d.left>=0 && d.right<=innerWidth]); })()")
     ok('v0.32: on a phone the warning fits the screen and both buttons are in view and 44 px or taller', g32==[True]*3, g32)
     m32.screenshot(path='docs/mockups/no-cloud-warning-built-phone.png'); m32.close()
+    # ---- v0.33: the QR code on the card, and a card code that opens a plan ----
+    e33 = len(errors)
+    def fresh33(h=''):
+        q = b.new_context(viewport={'width':1440,'height':900}).new_page(); q.add_init_script(SEEN)
+        q.on('pageerror', lambda e: errors.append('PAGEERROR '+str(e))); q.route('**/*', handle); q.goto(test_html.resolve().as_uri()+h); q.wait_for_timeout(900); return q
+    R33 = [(0, 0), (800, 120), (1600, -90), (2400, 200)]
+    q33 = fresh33(); open28(q33, plan28('QR site', R33, manual={'500':[900]}, pumps={'all':1500})); q33.click('#btnCard'); q33.wait_for_timeout(600)
+    g33 = q33.evaluate("""(() => { const sv=document.querySelector('#cardBody .qr svg'), r=sv.getBoundingClientRect(), n=document.querySelector('#cardBody .notes').getBoundingClientRect(), f=document.querySelector('#cardBody .foot').getBoundingClientRect(),
+      cap=document.querySelector('#cardBody .qr span'), st=window.__relay.state, d=window.RelayCore ? null : null;
+      return {n:document.querySelectorAll('#cardBody .qr svg').length, w:r.width, h:r.height, cap:cap.textContent, capColor:getComputedStyle(cap).color, fills:[...sv.querySelectorAll('[fill]')].map(e=>e.getAttribute('fill')).join(),
+        right:r.left>=n.right && r.left>=f.right, below:f.top>=n.bottom, capAlign:getComputedStyle(cap).textAlign, side:[sv.parentNode.parentNode.children.length]}; })()""")
+    ok('v0.33: the card has one QR code, 1.1 in square, black on white, right of the Notes box and the footer', g33['n']==1 and abs(g33['w']-105.6)<1 and abs(g33['h']-105.6)<1 and g33['fills']=='#fff,#000' and g33['right'] and g33['below'], g33)
+    ok('v0.33: the QR caption reads "Scan to open this pre-plan", centred, black', g33['cap']=='Scan to open this pre-plan' and g33['capAlign']=='center' and g33['capColor']=='rgb(0, 0, 0)', g33)
+    same33 = q33.evaluate("""(() => { const st=window.__relay.state; const d={name:st.name,sourceType:st.sourceType,sourceHydrant:st.sourceHydrant,points:st.points,flow:st.flow,settings:st.settings,manual:st.manual,pumps:st.pumps,addr:window.__relay.found()};
+      const link='https://vergo402.github.io/relay-pumping-preplan/#p='+RelayCore.planToLink(d), q=qrcode(0,'M'); q.addData(link); q.make(); let p=''; const n=q.getModuleCount();
+      for (let r=0;r<n;r++) for (let c=0;c<n;c++) if (q.isDark(r,c)) p+='M'+(c+4)+' '+(r+4)+'h1v1h-1z';
+      return [document.querySelector('#cardBody .qr path').getAttribute('d')===p, document.querySelector('#cardBody .qr svg').getAttribute('viewBox')==='0 0 '+(n+8)+' '+(n+8), link.length, link.indexOf('Gate')]; })()""")
+    ok('v0.33: the QR code holds the web address and the plan with no notes', same33[0] and same33[1] and same33[2] < 660 and same33[3] < 0, same33)
+    q33.screenshot(path='out/v33_card_qr.png', full_page=True)
+    q33.click('#btnBack'); q33.wait_for_timeout(300)
+    open28(q33, plan28('QR plain', [(0,900),(800,900),(1600,900)])); q33.click('#btnCard'); q33.wait_for_timeout(600)  # a usual card: it must print on one page with the QR row
+    q33.emulate_media(media='print'); q33.pdf(path='out/card_qr.pdf', format='Letter', print_background=True, prefer_css_page_size=True); q33.emulate_media(media='screen')
+    q33.screenshot(path='out/v33_card_qr_plain.png', full_page=True); q33.click('#btnBack'); q33.wait_for_timeout(300)
+    open28(q33, plan28('QR site', R33, manual={'500':[900]}, pumps={'all':1500}))
+    # the link text of this plan opens the page with the plan loaded
+    lk33 = q33.evaluate("""(() => { const st=window.__relay.state; return RelayCore.planToLink({name:st.name,sourceType:st.sourceType,sourceHydrant:st.sourceHydrant,points:st.points,flow:st.flow,settings:st.settings,manual:st.manual,pumps:st.pumps,addr:window.__relay.found()}); })()""")
+    SN33 = "(() => { const s=window.__relay.state; return {name:s.name, notes:s.notes, pts:s.points.map(p=>[Math.round(p.lat*1e6),Math.round(p.lng*1e6)]), set:s.settings, manual:s.manual, pumps:s.pumps, flow:s.flow, hyd:s.sourceHydrant, st:s.sourceType, hash:location.hash, status:document.getElementById('status').textContent, cls:document.getElementById('status').className}; })()"
+    a33 = q33.evaluate(SN33); q33.close()
+    BU33 = "(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()"
+    o33 = fresh33('#p='+lk33); o33.wait_for_selector('#flowTable', timeout=8000); o33.wait_for_timeout(500); c33 = o33.evaluate(SN33)
+    ok('v0.33: a page opened with #p= and the link text has the same name, route, settings, relay positions, and pumps, and the hash is gone', {k:v for k,v in c33.items() if k not in ('notes','hash','status','cls')}=={k:v for k,v in a33.items() if k not in ('notes','hash','status','cls')} and c33['hash']=='' and c33['notes']=='' and len(c33['pts'])==4, (a33, c33))
+    ok('v0.33: after a card code the status says "Pre-plan opened from a card code." and the leave guard is off', c33['status']=='Pre-plan opened from a card code.' and o33.evaluate(BU33) is False, c33['status'])
+    o33.evaluate("window.__relay.state.name = 'Changed'"); ok('v0.33: a change after a card code turns the leave guard on', o33.evaluate(BU33) is True); o33.close()
+    x33 = fresh33('#p=1~zz'); d33 = x33.evaluate(SN33)
+    ok('v0.33: a card code that is not valid gives an error status, the hash is gone, and no route loads', d33['status']=='This card code is not valid. Open the plan file.' and d33['cls']=='err' and d33['hash']=='' and d33['pts']==[], d33['status']); x33.close()
+    # a route with very many points: no code
+    M33 = [(i*300, (1500 if i % 2 else -1500)) for i in range(130)]
+    y33 = fresh33(); open28(y33, plan28('Many points', M33)); y33.click('#btnCard'); y33.wait_for_timeout(600)
+    n33 = y33.evaluate("(() => { const q=document.querySelector('#cardBody .qr'); return {svg:document.querySelectorAll('#cardBody svg').length, text:q.innerText, color:getComputedStyle(q.querySelector('.nq')).color, notes:!!document.querySelector('#cardBody .notes')}; })()")
+    ok('v0.33: a route with too many points prints "No code." and no QR', n33['svg']==0 and n33['text']=='No code. This route has too many points. Open the plan file.' and n33['color']=='rgb(0, 0, 0)' and n33['notes'], n33)
+    y33.close()
+    ok('no page errors in the v0.33 checks', not [e for e in errors[e33:] if 'Failed to load resource' not in e], errors[e33:][:3])
     ok('no page errors in the v0.32 checks', not [e for e in errors[e32:] if 'Failed to load resource' not in e], errors[e32:][:3])
     ok('no page errors in the v0.31 polish checks', not [e for e in errors[ePo:] if 'Failed to load resource' not in e], errors[ePo:][:3])
     ok('no page errors in the v0.31 add and remove checks', not [e for e in errors[eAR:] if 'Failed to load resource' not in e], errors[eAR:][:3])
@@ -1437,7 +1479,7 @@ with sync_playwright() as p:
     bad = [e for e in errors if 'Failed to load resource' not in e]
     ok('no console errors except the aborted requests', not bad, bad[:3])
     b.close()
-for f in ('out/card_forward.pdf','out/card_reverse.pdf','out/v08-card.pdf','out/card_pick.pdf','out/card_caution.pdf'):
+for f in ('out/card_forward.pdf','out/card_reverse.pdf','out/v08-card.pdf','out/card_pick.pdf','out/card_caution.pdf','out/card_qr.pdf'):
     n = len(re.findall(rb'/Type\s*/Page(?![a-zA-Z])', pathlib.Path(f).read_bytes()))
     ok(f+' prints on one page', n==1, n)
 print('console errors:', errors[:6]); print('\nFAILED: '+str(fails) if fails else '\nALL UI CHECKS PASS')

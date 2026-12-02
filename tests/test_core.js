@@ -167,4 +167,25 @@ ok('  a road path of 5,290 ft gives null, why far, the hydrant, and the feet', d
     ok('solve: a layout set by hand keeps its positions, and the check can be over but not above', man.relays.length===1&&km.over&&!km.above, `${man.segs.map(s=>s.pdp)}`); }
   const p0=flat(3000), a0=JSON.stringify(S(p0,1000,185)); C.pumpCheck(S(p0,1000,185),{all:750},20,20);
   ok('pumpCheck does not change a solve result', JSON.stringify(S(p0,1000,185))===a0); }
+// v0.33: the card code. A plan goes to link text and back. Points keep 6 decimals.
+{ const r6=x=>Math.round(x*1e6)/1e6, SAFE=/^[A-Za-z0-9\-_.~%]*$/;
+  const base=()=>({name:'Gate 4, Oak Rd',sourceType:'Hydrant',sourceHydrant:{num:'T-101',code:'YKTWN'},flow:1250,settings:{hose:5,cap:185,residual:20,slack:10,hosePerEngine:1000,lay:'reverse',district:253},
+    manual:{'500':[100,1200],'1250':[]},pumps:{all:1500,s:0,r:0,a:2000},addr:{lat:41.27123,lng:-73.78456,label:'100 Oak Rd, Yorktown Heights'},
+    points:[{lat:41.27,lng:-73.78},{lat:41.271234,lng:-73.781999},{lat:41.2705,lng:-73.7841},{lat:41.2699,lng:-73.7795},{lat:-33.865143,lng:151.2099}]});
+  const same=(d)=>{ const e=C.linkToPlan(C.planToLink(d)); const x=JSON.parse(JSON.stringify(d)); x.points=x.points.map(p=>({lat:r6(p.lat),lng:r6(p.lng)})); x.addr=x.addr&&{lat:r6(x.addr.lat),lng:r6(x.addr.lng),label:x.addr.label}; return require('util').isDeepStrictEqual(e,x); };
+  const a=base(); ok('card code: a full plan makes the same plan again (negative changes, south and east points)', same(a), C.planToLink(a));
+  ok('card code: the text starts with 1~ and uses only safe characters', /^1~/.test(C.planToLink(a))&&SAFE.test(C.planToLink(a)));
+  const b={name:'',sourceType:'',sourceHydrant:null,flow:750,settings:{hose:3,cap:150,residual:50,slack:0,hosePerEngine:500,lay:null,district:null},manual:{},pumps:{all:0,s:0,r:0,a:0},addr:null,points:[]};
+  ok('card code: empty optional fields and no points make the same plan again', same(b), C.planToLink(b));
+  const c=base(); c.name='A~B #1 é中 !\'()* %7E / ?'; c.addr.label='Café ~ Rd # 5'; c.sourceHydrant={num:'~1',code:'#x y'};
+  const lc=C.planToLink(c); ok('card code: ~ # space and non-ASCII in text come back, and no raw ~ is inside a field', same(c)&&lc.split('~').length===19&&SAFE.test(lc)&&!/[ #!'()*]/.test(lc), lc);
+  const d=base(); d.points=[{lat:41.2,lng:-73.7},{lat:41.2,lng:-73.7}]; ok('card code: two equal points (change 0) come back', same(d));
+  const big=base(); big.points=[{lat:0,lng:0},{lat:-0.000001,lng:179.999999},{lat:89.999999,lng:-180}]; ok('card code: points at the edges of the world come back', same(big));
+  const rnd=base(); rnd.points=[]; let la=41.27,ln=-73.78; for(let i=0;i<20;i++){ la+=(Math.sin(i*1.7)*0.0007); ln+=(Math.cos(i*2.3)*0.0009); rnd.points.push({lat:la,lng:ln}); }
+  ok('card code: a 20-point plan comes back', same(rnd)); ok('card code: a 20-point plan is under 660 characters with the web address', ('https://vergo402.github.io/relay-pumping-preplan/#p='+C.planToLink(rnd)).length<660, ('https://vergo402.github.io/relay-pumping-preplan/#p='+C.planToLink(rnd)).length);
+  const thr=t=>{ try{ C.linkToPlan(t); return false; }catch(e){ return e instanceof Error; } };
+  const good=C.planToLink(a);
+  ok('card code: text that is not format 1 throws', thr('')&&thr('abc')&&thr('2'+good.slice(1))&&thr('1~a~b'));
+  ok('card code: a bad escape, a bad point character, a cut point, and a bad number throw', thr(good.replace(/^1~[^~]*/,'1~%E0%A4%A'))&&thr(good+'*')&&thr(good+'g')&&thr(good.replace('~1250~','~x~')));
+}
 console.log(fails?`\n${fails} FAILED`:'\nALL PASS'); process.exit(fails?1:0);

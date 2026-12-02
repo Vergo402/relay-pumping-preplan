@@ -3,6 +3,7 @@
 
 The build puts these parts into src/calculator.html:
   - the Leaflet map library (CSS, images, and script) from node_modules
+  - the qrcode-generator script (MIT) from node_modules, for the QR code on the card
   - the fire district boundaries from data/fire-districts.geojson (60 districts)
   - the hydrant list from data/hydrants.json (county, 2015)
   - the Town of Greenburgh hydrants from data/hydrants-greenburgh.json (code TOG).
@@ -15,6 +16,7 @@ import argparse, base64, json, math, os, re
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 LEAFLET = os.path.join(ROOT, 'node_modules', 'leaflet', 'dist')
+QRCODE = os.path.join(ROOT, 'node_modules', 'qrcode-generator', 'dist', 'qrcode.js')
 
 
 def merge_town(county, town, ft=50):
@@ -62,6 +64,9 @@ def main():
     js = re.sub(r'//# sourceMappingURL=.*', '', js)
     assert '</script' not in js.lower(), 'Leaflet script would close the script tag'
 
+    qr = open(QRCODE, encoding='utf-8').read()
+    assert '</script' not in qr.lower(), 'QR script would close the script tag'
+
     districts = json.load(open(a.district, encoding='utf-8'))['features']
     district = {'type': 'FeatureCollection', 'features': [
         {'type': 'Feature', 'properties': {'id': f['properties']['id'], 'name': f['properties']['name']},
@@ -77,10 +82,11 @@ def main():
             assert len(hydrants) > 22000 and sum(1 for h in hydrants if h[3] == 'TOG') == added, 'merge self-check failed'
     hydrant_json = json.dumps(hydrants, separators=(',', ':')).replace('<', '\\u003c')
 
-    for mark in ('/*LEAFLET_CSS*/', '/*LEAFLET_JS*/', '__DISTRICT__', 'id="hydrant-data">[]<'):
+    for mark in ('/*LEAFLET_CSS*/', '/*LEAFLET_JS*/', '/*QR_JS*/', '__DISTRICT__', 'id="hydrant-data">[]<'):
         assert src.count(mark) == 1, 'marker not found one time in the source: ' + mark
     out = (src.replace('/*LEAFLET_CSS*/', css)
               .replace('/*LEAFLET_JS*/', js)
+              .replace('/*QR_JS*/', qr)
               .replace('__DISTRICT__', district_json)
               .replace('id="hydrant-data">[]<', 'id="hydrant-data">' + hydrant_json + '<'))
 
