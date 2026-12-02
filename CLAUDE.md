@@ -23,6 +23,7 @@ The GitHub repo is public (Alex, 2026-11-27). Its name is relay-pumping-preplan 
 | `package.json` | Version 0.32.0. It holds the `build`, `test`, and `test:ui` commands. |
 | `docs/handoff-2026-11-24.md` | The handoff notes: open items and history. |
 | `DESIGN.md` | The design record of the page: colours, type, layout, components, and 18 known inconsistencies. Impeccable wrote it from the v0.31 page on 2026-11-30. Alex has not reviewed it. |
+| `docs/user-guide.html` | The source of the user guide: page 1 for the officer, page 2 for the chauffeur. Print it to `docs/Relay Pumping Pre-plan - User Guide.pdf` with Chrome. It names the page version. Update it when a page label changes. |
 | `docs/mockups/` | The mockups that Alex accepted. A build must match its mockup. |
 | `dist/` | Build output. Git ignores it. |
 | `out/` | Test output. Git ignores it. |
