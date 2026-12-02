@@ -95,7 +95,7 @@ UP = [(4,3),(120,-90),(160,-220),(60,-300)]   # source (hydrant at the centre) f
 with sync_playwright() as p:
     chrome = os.environ.get('CHROME_PATH')
     b = p.chromium.launch(executable_path=chrome, args=['--no-sandbox']) if chrome else p.chromium.launch(channel='chrome')
-    SEEN = "try { localStorage.setItem('yhfd-relay-seen-%s', '1'); } catch (e) {}" % re.search(r'id="btnNews"[^>]*>([^<]+)<', test_html.read_text()).group(1)  # v0.30: the list of updates does not open in the older checks
+    SEEN = "try { localStorage.setItem('yhfd-relay-nocloud-off', '1'); localStorage.setItem('yhfd-relay-seen-%s', '1'); } catch (e) {}" % re.search(r'id="btnNews"[^>]*>([^<]+)<', test_html.read_text()).group(1)  # v0.30: the list of updates does not open in the older checks
     pg = b.new_page(viewport={'width':1440,'height':900}); pg.add_init_script(SEEN)
     pg.on('console', lambda m: errors.append(m.text) if m.type=='error' else None)
     pg.on('pageerror', lambda e: errors.append('PAGEERROR '+str(e)))
@@ -516,7 +516,7 @@ with sync_playwright() as p:
     e10 = len(errors)
     GATE['roads'] = False; GATE['addr'] = C
     t10 = fresh(); load(t10)
-    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.31', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.31' in t10.inner_text('.brand'))
+    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.32', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.32' in t10.inner_text('.brand'))
     ok('v0.19: the name is Relay Pumping Pre-plan in the tab and the header, and the page text does not say YHFD', t10.title()=='Relay Pumping Pre-plan' and t10.inner_text('.brand h1')=='Relay Pumping Pre-plan' and 'YHFD' not in t10.evaluate("document.getElementById('side').textContent + document.getElementById('cardHead').textContent"), t10.title())
     ok('v0.16: the status line lists five values (no district)', t10.inner_text('#defaultsStatus')=='Defaults in use: built-in (5 inch, 185 PSI, 20 PSI, 10%, 1,000 ft).' and len(t10.inner_text('#defaultsStatus').split('(')[1].split(', '))==5, t10.inner_text('#defaultsStatus'))
     to_set(t10); rules = t10.inner_text('#setView ul')
@@ -892,7 +892,7 @@ with sync_playwright() as p:
     ans23[0] = '{"ok":false,"why":"limit"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400)
     ok('v0.23: at the daily limit the page says to send again tomorrow', 'maximum number of reports for today. Send again tomorrow. Your text is still here.' in r23.inner_text('#repBad'), r23.inner_text('#repBad'))
     ans23[0] = '{"ok":true,"number":14,"url":"https://github.com/Vergo402/relay-pumping-preplan/issues/14"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400); g23 = r23.evaluate(REP); body23 = json.loads(sent23[-1])
-    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.31','') and 'Chrome' in body23['browser'], body23)
+    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.32','') and 'Chrome' in body23['browser'], body23)
     ok('v0.23: a good send shows the report number and the issue link, and hides the form', g23['ok'] and g23['more'] and not g23['form'] and r23.inner_text('#repOk').startswith('✓ Sent. Report number 14.') and r23.get_attribute('#repLink','href')=='https://github.com/Vergo402/relay-pumping-preplan/issues/14' and r23.evaluate("document.activeElement.id")=='btnRepMore', (g23, r23.inner_text('#repOk')))
     r23.click('#btnRepMore'); m23 = r23.evaluate(REP)
     ok('v0.23: Send one more gives an empty form again', m23['form'] and not (m23['ok'] or m23['bad'] or m23['alt']) and m23['text']=='' and m23['count']=='0 of 1,000' and m23['send']=='Send report', m23)
@@ -1077,6 +1077,7 @@ with sync_playwright() as p:
     e30 = len(errors)
     def fresh30(w=1440, h=900, touch=False):
         q = b.new_context(viewport={'width':w,'height':h}, has_touch=touch, is_mobile=touch).new_page()
+        q.add_init_script("try { localStorage.setItem('yhfd-relay-nocloud-off', '1'); } catch (e) {}")  # v0.32: the no-cloud warning does not open in the v0.30 checks
         q.on('pageerror', lambda e: errors.append('PAGEERROR '+str(e))); q.route('**/*', handle); return q
     def go30(q, f=None): q.goto((f or test_html).resolve().as_uri()); q.wait_for_timeout(700)
     OPEN30 = "document.getElementById('news').open"; KEYS30 = "Object.keys(localStorage).filter(k => k.indexOf('seen') >= 0)"
@@ -1097,7 +1098,7 @@ with sync_playwright() as p:
     ok('v0.30: a seen mark from an older version does not stop the list', n30.evaluate(OPEN30))
     n30.keyboard.press('Escape'); n30.wait_for_timeout(200); n30.reload(); n30.wait_for_timeout(700)
     ok('v0.30: Escape also keeps the seen mark', not n30.evaluate(OPEN30))
-    x30 = fresh30(); x30.add_init_script("Object.defineProperty(window, 'localStorage', { get: function () { throw new Error('blocked'); } })"); go30(x30); bo = x30.evaluate(OPEN30); x30.click('#btnNewsClose'); x30.wait_for_timeout(200)
+    x30 = fresh30(); x30.add_init_script("Object.defineProperty(window, 'localStorage', { get: function () { throw new Error('blocked'); } })"); go30(x30); x30.click('#btnNoCloudOk'); x30.wait_for_timeout(200); bo = x30.evaluate(OPEN30); x30.click('#btnNewsClose'); x30.wait_for_timeout(200)
     ok('v0.30: with blocked storage the list opens, closes, and the page works', bo and not x30.evaluate(OPEN30) and x30.evaluate("!!window.__relay"), bo)
     load(n30); n30.evaluate("window.__relay.state.drawing = true; window.__relay.state.points = [[41.27,-73.78],[41.271,-73.78]]")
     n30.click('#btnNews'); n30.keyboard.press('Enter'); n30.wait_for_timeout(200)
@@ -1388,6 +1389,41 @@ with sync_playwright() as p:
     pr.evaluate("document.body.classList.add('card')"); pr.emulate_media(media='print')
     ok('v0.31: with print media at 816 px wide the card area has margin-top 0', pr.evaluate("[matchMedia('(max-width:900px)').matches, getComputedStyle(document.getElementById('right')).marginTop]") == [True, '0px'], pr.evaluate("getComputedStyle(document.getElementById('right')).marginTop"))
     pr.close()
+    # ---- v0.32: the warning that the page saves nothing online, and the leave guard ----
+    e32 = len(errors)
+    def fresh32(w=1440, h=900, touch=False, seen=True):
+        q = b.new_context(viewport={'width':w,'height':h}, has_touch=touch, is_mobile=touch).new_page()
+        if seen: q.add_init_script(SEEN.replace("localStorage.setItem('yhfd-relay-nocloud-off', '1'); ", ''))
+        q.on('pageerror', lambda e: errors.append('PAGEERROR '+str(e))); q.route('**/*', handle); q.goto(test_html.resolve().as_uri()); q.wait_for_timeout(700); return q
+    NC = "document.getElementById('nocloud').open"; NW = "document.getElementById('news').open"
+    w32 = fresh32()
+    ok('v0.32: the warning opens when the page opens, the focus is on I understand, and the list of updates is closed', w32.evaluate(NC) and w32.evaluate("document.activeElement.id")=='btnNoCloudOk' and not w32.evaluate(NW))
+    t32 = w32.inner_text('#nocloud')
+    ok('v0.32: the warning names the save steps and the cloud folder tip', all(x in t32 for x in ('Nothing is saved online', 'Save plan file', 'Open plan file', 'Print card', 'Recommended:', 'OneDrive', 'I understand, never show this warning again')), t32[:120])
+    w32.screenshot(path='docs/mockups/no-cloud-warning-built.png')
+    w32.emulate_media(media='print'); ok('v0.32: the warning does not print', w32.evaluate("getComputedStyle(document.getElementById('nocloud')).display")=='none'); w32.emulate_media(media='screen')
+    w32.click('#btnNoCloudOk'); w32.wait_for_timeout(200); c32 = (w32.evaluate(NC), w32.evaluate("localStorage.getItem('yhfd-relay-nocloud-off')"))
+    w32.reload(); w32.wait_for_timeout(700)
+    ok('v0.32: I understand closes the warning, keeps no mark, and the warning opens again after a reload', c32==(False, None) and w32.evaluate(NC), c32)
+    w32.click('#btnNoCloudOff'); w32.wait_for_timeout(200); c32 = (w32.evaluate(NC), w32.evaluate("localStorage.getItem('yhfd-relay-nocloud-off')"))
+    w32.reload(); w32.wait_for_timeout(700)
+    ok('v0.32: never show closes the warning, keeps one mark, and the warning does not open after a reload', c32==(False, '1') and not w32.evaluate(NC), c32)
+    w32.close()
+    u32 = fresh32(seen=False); o32 = (u32.evaluate(NC), u32.evaluate(NW)); u32.click('#btnNoCloudOk'); u32.wait_for_timeout(200)
+    ok('v0.32: with a new version the list of updates opens only after the warning closes', o32==(True, False) and u32.evaluate(NW), o32)
+    u32.keyboard.press('Escape'); u32.wait_for_timeout(200)
+    BU = "(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()"
+    g32 = [u32.evaluate(BU)]
+    u32.evaluate("window.__relay.state.points.push([41.27,-73.78],[41.271,-73.78])"); g32.append(u32.evaluate(BU))
+    with u32.expect_download(): u32.evaluate("document.getElementById('btnSave').onclick()")
+    g32.append(u32.evaluate(BU)); u32.evaluate("window.__relay.state.name = 'Changed'"); g32.append(u32.evaluate(BU))
+    ok('v0.32: the leave guard is off with no route, on with a route, off after Save plan file, and on again after a change', g32==[False, True, False, True], g32)
+    u32.close()
+    m32 = fresh32(390, 700, True)
+    g32 = m32.evaluate("(() => { const d=document.getElementById('nocloud').getBoundingClientRect(); return [...document.querySelectorAll('#nocloud .ft .btn')].map(x => { const r=x.getBoundingClientRect(); return r.left>=d.left && r.right<=d.right && r.bottom<=innerHeight && r.height>=44; }).concat([d.left>=0 && d.right<=innerWidth]); })()")
+    ok('v0.32: on a phone the warning fits the screen and both buttons are in view and 44 px or taller', g32==[True]*3, g32)
+    m32.screenshot(path='docs/mockups/no-cloud-warning-built-phone.png'); m32.close()
+    ok('no page errors in the v0.32 checks', not [e for e in errors[e32:] if 'Failed to load resource' not in e], errors[e32:][:3])
     ok('no page errors in the v0.31 polish checks', not [e for e in errors[ePo:] if 'Failed to load resource' not in e], errors[ePo:][:3])
     ok('no page errors in the v0.31 add and remove checks', not [e for e in errors[eAR:] if 'Failed to load resource' not in e], errors[eAR:][:3])
     ok('no page errors in the v0.31 phase', not [e for e in errors[e31:] if 'Failed to load resource' not in e], errors[e31:][:3])
