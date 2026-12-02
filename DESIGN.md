@@ -159,7 +159,7 @@ The page looks like a pump panel: plain labels, large numbers, and colour that s
 
 The screen has a white side bar for the steps and the result, a map, and a route profile. A dark header holds the name and the Settings button. The page is dense: 14 px text, 34 px controls, and thin grey lines between sections.
 
-The page has two outputs with two different looks. The planner on the screen uses colour for conditions. The printed card is black on white, because a photocopy loses colour and small marks.
+The page has two outputs with two different looks. The planner on the screen uses colour for conditions. The printed card text and hose marks are black on white, because a photocopy loses colour and small marks. From v0.34 the engine boxes have the map colours as an outline and a 17% fill (Alex, 2026-12-02).
 
 **Key Characteristics:**
 - System fonts only. No web font, no icon font, and one inline SVG icon (the Settings gear).
@@ -315,7 +315,7 @@ A segmented control is one bar with round outer corners only. A caution has a 3 
 ### Print card (signature)
 The card is the product that a crew reads in the field. It has its own rules.
 
-- **Black on white, by decision.** A photocopy loses colour and small marks. Flow blocks, arrows, and cautions use Print Black. Small text uses Print Grey. The flow cell uses Print Tint.
+- **Black text and hose marks, by decision.** A photocopy loses colour and small marks. Flow blocks, arrows, and cautions use Print Black. Small text uses Print Grey. The flow cell uses Print Tint. From v0.34 the engine boxes have the map colours as an outline and a 17% fill (Alex, 2026-12-02).
 - **One letter page.** `@page` is letter portrait with a 0.45 inch margin. The preview paper is 8.2 inch wide with 0.3 inch of padding.
 - **Head:** the plan name in 19 px with a 3 px Ink line below, then a strip of five fact boxes.
 - **Map and profile:** the card map is 3.15 inch high. A long card makes it shorter, down to 1.8 inch. The profile is 1.75 inch high. Engine markers show at 70% size.
@@ -332,7 +332,7 @@ The card is the product that a crew reads in the field. It has its own rules.
 - **Do** give each condition a text or a mark in addition to its colour: a check, a ring, a word, or a letter.
 - **Do** use the 6 px radius, the 1 px Line Grey divider, and the 34 px control height for a new control.
 - **Do** use tabular figures for each pressure, length, and flow.
-- **Do** keep the card in black marks. Check that it stays on one letter page.
+- **Do** keep the card text and hose marks in black. From v0.34 the engine boxes have the map colours as an outline and a 17% fill. Check that it stays on one letter page.
 - **Do** write `screen` in each narrow-screen rule that changes the card.
 - **Do** keep a 44 px hit area for a control that a user touches on the map.
 - **Do** turn off each new transition under `prefers-reduced-motion`.

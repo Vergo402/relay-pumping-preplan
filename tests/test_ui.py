@@ -516,7 +516,7 @@ with sync_playwright() as p:
     e10 = len(errors)
     GATE['roads'] = False; GATE['addr'] = C
     t10 = fresh(); load(t10)
-    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.33', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.33' in t10.inner_text('.brand'))
+    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.34', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.34' in t10.inner_text('.brand'))
     ok('v0.19: the name is Relay Pumping Pre-plan in the tab and the header, and the page text does not say YHFD', t10.title()=='Relay Pumping Pre-plan' and t10.inner_text('.brand h1')=='Relay Pumping Pre-plan' and 'YHFD' not in t10.evaluate("document.getElementById('side').textContent + document.getElementById('cardHead').textContent"), t10.title())
     ok('v0.16: the status line lists five values (no district)', t10.inner_text('#defaultsStatus')=='Defaults in use: built-in (5 inch, 185 PSI, 20 PSI, 10%, 1,000 ft).' and len(t10.inner_text('#defaultsStatus').split('(')[1].split(', '))==5, t10.inner_text('#defaultsStatus'))
     to_set(t10); rules = t10.inner_text('#setView ul')
@@ -892,7 +892,7 @@ with sync_playwright() as p:
     ans23[0] = '{"ok":false,"why":"limit"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400)
     ok('v0.23: at the daily limit the page says to send again tomorrow', 'maximum number of reports for today. Send again tomorrow. Your text is still here.' in r23.inner_text('#repBad'), r23.inner_text('#repBad'))
     ans23[0] = '{"ok":true,"number":14,"url":"https://github.com/Vergo402/relay-pumping-preplan/issues/14"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400); g23 = r23.evaluate(REP); body23 = json.loads(sent23[-1])
-    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.33','') and 'Chrome' in body23['browser'], body23)
+    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.34','') and 'Chrome' in body23['browser'], body23)
     ok('v0.23: a good send shows the report number and the issue link, and hides the form', g23['ok'] and g23['more'] and not g23['form'] and r23.inner_text('#repOk').startswith('✓ Sent. Report number 14.') and r23.get_attribute('#repLink','href')=='https://github.com/Vergo402/relay-pumping-preplan/issues/14' and r23.evaluate("document.activeElement.id")=='btnRepMore', (g23, r23.inner_text('#repOk')))
     r23.click('#btnRepMore'); m23 = r23.evaluate(REP)
     ok('v0.23: Send one more gives an empty form again', m23['form'] and not (m23['ok'] or m23['bad'] or m23['alt']) and m23['text']=='' and m23['count']=='0 of 1,000' and m23['send']=='Send report', m23)
@@ -1435,6 +1435,9 @@ with sync_playwright() as p:
       return {n:document.querySelectorAll('#cardBody .qr svg').length, w:r.width, h:r.height, cap:cap.textContent, capColor:getComputedStyle(cap).color, fills:[...sv.querySelectorAll('[fill]')].map(e=>e.getAttribute('fill')).join(),
         right:r.left>=n.right && r.left>=f.right, below:f.top>=n.bottom, capAlign:getComputedStyle(cap).textAlign, side:[sv.parentNode.parentNode.children.length]}; })()""")
     ok('v0.33: the card has one QR code, 1.1 in square, black on white, right of the Notes box and the footer', g33['n']==1 and abs(g33['w']-105.6)<1 and abs(g33['h']-105.6)<1 and g33['fills']=='#fff,#000' and g33['right'] and g33['below'], g33)
+    c34 = q33.evaluate("(() => { const f = s => { const e = document.querySelector('#cardBody ' + s), c = getComputedStyle(e); return [c.borderTopColor, c.backgroundColor]; }; return {src:f('.e.src'), rel:f('.e.rel'), a:f('.e.a')}; })()")
+    ok('v0.34: the card engine boxes take the map colours (source blue, relay amber, attack red)', c34['src'][0]=='rgb(31, 95, 168)' and c34['rel'][0]=='rgb(201, 122, 0)' and c34['a'][0]=='rgb(179, 38, 30)', c34)
+    ok('v0.34: each card engine box has a tint, not a clear background', all(c34[k][1]!='rgba(0, 0, 0, 0)' for k in c34), c34)
     ok('v0.33: the QR caption reads "Scan to open this pre-plan", centred, black', g33['cap']=='Scan to open this pre-plan' and g33['capAlign']=='center' and g33['capColor']=='rgb(0, 0, 0)', g33)
     same33 = q33.evaluate("""(() => { const st=window.__relay.state; const d={name:st.name,sourceType:st.sourceType,sourceHydrant:st.sourceHydrant,points:st.points,flow:st.flow,settings:st.settings,manual:st.manual,pumps:st.pumps,addr:window.__relay.found()};
       const link='https://vergo402.github.io/relay-pumping-preplan/#p='+RelayCore.planToLink(d), q=qrcode(0,'M'); q.addData(link); q.make(); let p=''; const n=q.getModuleCount();
