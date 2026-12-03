@@ -34,7 +34,7 @@ function doPost(e) {
 
     var first = text.replace(/\s+/g, ' ');
     var body = text + '\n\n---\n' + (name ? 'From: ' + name + '\n' : '') +
-      'Page version: ' + clean(d.version, 20) + '\nBrowser: ' + clean(d.browser, 200) + '\n';
+      'Page: ' + (clean(d.page, 80) || 'not given') + '\nPage version: ' + clean(d.version, 20) + '\nBrowser: ' + clean(d.browser, 200) + '\n';
     var r = UrlFetchApp.fetch('https://api.github.com/repos/' + REPO + '/issues', {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       headers: { Authorization: 'Bearer ' + props.getProperty('GITHUB_TOKEN'), Accept: 'application/vnd.github+json' },
