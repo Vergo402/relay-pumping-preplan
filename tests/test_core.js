@@ -189,6 +189,14 @@ ok('  a road path of 5,290 ft gives null, why far, the hydrant, and the feet', d
     ok('card code: the page samples the same points as the card code gives (300 random routes)', good35); }
   const thr=t=>{ try{ C.linkToPlan(t); return false; }catch(e){ return e instanceof Error; } };
   const good=C.planToLink(a);
+  const many=n=>{ const d=base(); d.points=Array.from({length:n},(_,i)=>({lat:41.27+i*0.00001,lng:-73.78})); return C.planToLink(d); };
+  const no=t=>{ try{ C.linkToPlan(t); return false; }catch(e){ return e.message==='This is not a card code.'; } };
+  ok('card code: 400 points are accepted and 401 points are refused', C.linkToPlan(many(400)).points.length===400&&no(many(401)));
+  const far=base(); far.points=[{lat:41.27,lng:-73.78},{lat:90.000001,lng:-73.78}]; ok('card code: a point out of range is refused', no(C.planToLink(far)));
+  const g={lat:41.27,lng:-73.78};
+  [['lng 180.000001',{lat:41.1,lng:180.000001}],['a text coordinate',{lat:'41.1',lng:-73.78}],['no lng',{lat:41.1}],['NaN',{lat:NaN,lng:-73.78}],['Infinity',{lat:41.1,lng:Infinity}],['a null entry',null]]
+    .forEach(([n,p])=>ok('route points: '+n+' is bad', C.ptsBad([g,p])===true));
+  ok('route points: lat 90 with lng -180 is good', C.ptsBad([g,{lat:90,lng:-180}])===false);
   ok('card code: text that is not format 1 throws', thr('')&&thr('abc')&&thr('2'+good.slice(1))&&thr('1~a~b'));
   ok('card code: a bad escape, a bad point character, a cut point, and a bad number throw', thr(good.replace(/^1~[^~]*/,'1~%E0%A4%A'))&&thr(good+'*')&&thr(good+'g')&&thr(good.replace('~1250~','~x~')));
 }
