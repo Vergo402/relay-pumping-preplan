@@ -25,6 +25,8 @@ jobs:
           node-version: 20
       - name: Get Leaflet
         run: npm ci
+      - name: Run the math checks
+        run: npm test
       - name: Build the page
         run: python3 build.py --out _site/index.html
       - uses: actions/upload-pages-artifact@v3
