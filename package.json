@@ -5,7 +5,7 @@
   "description": "Relay pumping pre-plan: one HTML page that plans a long supply line lay with relay engines.",
   "scripts": {
     "build": "python3 build.py",
-    "test": "python3 build.py && node tests/test_core.js \"dist/Relay Pumping Pre-plan.html\"",
+    "test": "python3 build.py && node tests/test_core.js \"dist/Relay Pumping Pre-plan.html\" && node tests/test_helper.js",
     "test:ui": "python3 build.py && .venv/bin/python tests/test_ui.py \"dist/Relay Pumping Pre-plan.html\""
   },
   "dependencies": {

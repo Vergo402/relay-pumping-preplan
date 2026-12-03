@@ -14,7 +14,20 @@ function clean(v, max) {
   return String(v || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').replace(/@/g, '@​').trim().slice(0, max);
 }
 
+// Gives one report back to the daily count. A new day has its own count, so it does not change.
+// An error here must not change the answer to the page.
+function giveBack(day) {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    if (props.getProperty('day') === day) props.setProperty('count', String(Math.max(0, Number(props.getProperty('count')) - 1)));
+    lock.releaseLock();
+  } catch (err) {}
+}
+
 function doPost(e) {
+  var taken = ''; // the day of the count that this report holds until GitHub accepts it
   try {
     var d = JSON.parse(e.postData.contents);
     if (d.website) return reply({ ok: true, number: 0 }); // the trap field: a person never fills it
@@ -30,6 +43,7 @@ function doPost(e) {
     var n = props.getProperty('day') === day ? Number(props.getProperty('count')) : 0;
     if (n >= DAY_MAX) { lock.releaseLock(); return reply({ ok: false, why: 'limit' }); }
     props.setProperties({ day: day, count: String(n + 1) });
+    taken = day;
     lock.releaseLock();
 
     var first = text.replace(/\s+/g, ' ');
@@ -43,10 +57,15 @@ function doPost(e) {
         body: body, labels: [idea ? 'enhancement' : 'bug', 'from the page']
       })
     });
-    if (r.getResponseCode() !== 201) return reply({ ok: false, why: 'github', code: r.getResponseCode() });
+    if (r.getResponseCode() !== 201) {
+      giveBack(taken);
+      return reply({ ok: false, why: 'github', code: r.getResponseCode() });
+    }
+    taken = ''; // the issue exists, so the count stays
     var issue = JSON.parse(r.getContentText());
     return reply({ ok: true, number: issue.number, url: issue.html_url });
   } catch (err) {
+    if (taken) giveBack(taken);
     return reply({ ok: false, why: 'error' });
   }
 }
