@@ -4,6 +4,7 @@
 The build puts these parts into src/calculator.html:
   - the Leaflet map library (CSS, images, and script) from node_modules
   - the qrcode-generator script (MIT) from node_modules, for the QR code on the card
+  - the licence text of each of these two libraries, as a comment before its code
   - the fire district boundaries from data/fire-districts.geojson (60 districts)
   - the hydrant list from data/hydrants.json (county, 2015)
   - the Town of Greenburgh hydrants from data/hydrants-greenburgh.json (code TOG).
@@ -17,6 +18,31 @@ import argparse, base64, json, math, os, re
 ROOT = os.path.dirname(os.path.abspath(__file__))
 LEAFLET = os.path.join(ROOT, 'node_modules', 'leaflet', 'dist')
 QRCODE = os.path.join(ROOT, 'node_modules', 'qrcode-generator', 'dist', 'qrcode.js')
+LEAFLET_LICENCE = os.path.join(ROOT, 'node_modules', 'leaflet', 'LICENSE')
+# qrcode-generator has no licence file. This is the standard MIT text. The copyright line comes from the script header.
+MIT = '''Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.'''
+
+
+def licence_comment(name, text):
+    """Return the licence text as a script comment."""
+    assert '*/' not in text and '</script' not in text.lower(), name + ' licence text would end the comment or the script tag'
+    return '/*\n' + name + '\n\n' + text.strip() + '\n*/\n'
 
 
 def merge_town(county, town, ft=50):
@@ -64,8 +90,14 @@ def main():
     js = re.sub(r'//# sourceMappingURL=.*', '', js)
     assert '</script' not in js.lower(), 'Leaflet script would close the script tag'
 
+    assert os.path.isfile(LEAFLET_LICENCE), 'Leaflet licence file is missing: ' + LEAFLET_LICENCE
+    js = licence_comment('Leaflet', open(LEAFLET_LICENCE, encoding='utf-8').read()) + js
+
     qr = open(QRCODE, encoding='utf-8').read()
     assert '</script' not in qr.lower(), 'QR script would close the script tag'
+    owner = re.search(r'^// (Copyright \(c\) .+)$', qr, re.M)
+    assert owner, 'QR script header has no copyright line'
+    qr = licence_comment('qrcode-generator (MIT License)', owner.group(1).strip() + '\n\n' + MIT) + qr
 
     districts = json.load(open(a.district, encoding='utf-8'))['features']
     district = {'type': 'FeatureCollection', 'features': [

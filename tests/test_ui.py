@@ -59,6 +59,10 @@ errors = []; fails = []
 def ok(name, cond, info=''):
     print(('PASS ' if cond else 'FAIL ') + name + ('  -> ' + str(info) if info != '' else ''))
     if not cond: fails.append(name)
+# The licence text of each library is in the built page, before the code of that library.
+flat = ' '.join(src.split())
+at = [flat.find(t) for t in ('Redistributions in binary form must reproduce the above copyright notice', 'Leaflet 1.9.4, a JS library', 'Permission is hereby granted, free of charge', 'var qrcode = function()')]
+ok('the BSD 2-Clause text is before the Leaflet code, and the MIT text is before the QR code', 0 <= at[0] < at[1] < at[2] < at[3], at)
 def to_set(q):  # v0.17: show the Settings view (My defaults, the rules list). Safe to call twice.
     if not q.evaluate("document.getElementById('side').classList.contains('set')"): q.click('#btnSettings')
 def to_plan(q):  # v0.17: go back to the planner view. Safe to call twice.
