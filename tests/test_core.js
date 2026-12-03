@@ -50,7 +50,7 @@ ok('pressures hold on example', check(hill,S(hill,1000,200),20)&&check(hill,S(hi
 // crest: up 150 ft over 1000 ft then down 150 ft over 1000 ft, net zero
 const crest=route(2000,x=>x<=1000?500+0.15*x:650-0.15*(x-1000));
 r=S(crest,750,150); ok('crest route: PDP covers the high point', check(crest,r,20)&&r.maxPdp>=135, `relays ${r.relays.length} pdps ${r.segs.map(s=>s.pdp)} intakes ${r.segs.map(s=>Math.round(s.intake))}`);
-const st=C.stats(crest); ok('stats crest', Math.abs(st.net)<0.5&&Math.abs(st.highAbove-150)<1&&Math.abs(st.grade-0.15)<0.01||Math.abs(st.grade+0.15)<0.01, JSON.stringify({net:st.net,high:st.highAbove,grade:st.grade}));
+const st=C.stats(crest); ok('stats crest', Math.abs(st.net)<0.5&&Math.abs(st.highAbove-150)<1&&(Math.abs(st.grade-0.15)<0.01||Math.abs(st.grade+0.15)<0.01), JSON.stringify({net:st.net,high:st.highAbove,grade:st.grade}));
 // downhill 400 ft drop over 2000 ft: static head > 200
 const down=route(2000,x=>900-0.2*x);
 r=S(down,500,150); ok('downhill: LDH warning raised', r.overLdh===true&&r.segs[0].pdp===50, `peak ${Math.round(r.peak)} at ${Math.round(r.peakAt)} pdp ${r.segs[0].pdp}`);
@@ -183,6 +183,10 @@ ok('  a road path of 5,290 ft gives null, why far, the hydrant, and the feet', d
   const big=base(); big.points=[{lat:0,lng:0},{lat:-0.000001,lng:179.999999},{lat:89.999999,lng:-180}]; ok('card code: points at the edges of the world come back', same(big));
   const rnd=base(); rnd.points=[]; let la=41.27,ln=-73.78; for(let i=0;i<20;i++){ la+=(Math.sin(i*1.7)*0.0007); ln+=(Math.cos(i*2.3)*0.0009); rnd.points.push({lat:la,lng:ln}); }
   ok('card code: a 20-point plan comes back', same(rnd)); ok('card code: a 20-point plan is under 660 characters with the web address', ('https://vergo402.github.io/relay-pumping-preplan/#p='+C.planToLink(rnd)).length<660, ('https://vergo402.github.io/relay-pumping-preplan/#p='+C.planToLink(rnd)).length);
+  { let seed=7, good35=true; const rn=()=>{ seed=(seed*1103515245+12345)%2147483648; return seed/2147483648; };
+    for(let k=0;k<300&&good35;k++){ const d=base(); d.points=[]; let la=41.27+rn()*0.01, ln=-73.79+rn()*0.01, n=2+Math.floor(rn()*8); for(let i=0;i<n;i++){ la+=(rn()-0.5)*0.004; ln+=(rn()-0.5)*0.004; d.points.push({lat:la,lng:ln}); }
+      good35=require('util').isDeepStrictEqual(C.densify(C.roundPts(d.points),25,400), C.densify(C.linkToPlan(C.planToLink(d)).points,25,400)); }
+    ok('card code: the page samples the same points as the card code gives (300 random routes)', good35); }
   const thr=t=>{ try{ C.linkToPlan(t); return false; }catch(e){ return e instanceof Error; } };
   const good=C.planToLink(a);
   ok('card code: text that is not format 1 throws', thr('')&&thr('abc')&&thr('2'+good.slice(1))&&thr('1~a~b'));

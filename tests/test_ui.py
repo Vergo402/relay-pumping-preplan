@@ -33,7 +33,7 @@ MAINS = [({'SIZE':8,'MATERIAL':'DIP','STREET':'TEST AVE'}, [[C[1]-0.0015, C[0]+0
 # v0.27: Greenburgh (numeric diameter 10, then 5 = unknown) and Sleepy Hollow (Layer text 'water6'). Both lines run east-west near lat 41.079 and 41.081.
 MAINS2 = {'/51/': [({'diameter':10}, [[-73.8480, 41.0790], [-73.8420, 41.0790]]), ({'diameter':5}, [[-73.8480, 41.0785], [-73.8420, 41.0785]])],
           'SH': [({'Layer':'water6'}, [[-73.8480, 41.0810], [-73.8420, 41.0810]])]}
-GATE['mains'] = None; GATE['mainsReq'] = []
+GATE['mains'] = None; GATE['mainsReq'] = []; GATE['hold'] = False; GATE['held'] = []
 GATE['zmul'] = 1; GATE['elev'] = 'ok'  # v0.28: zmul scales the stand-in slope (negative: downhill to the north); elev 'fail' makes each ground height request fail
 def handle(route):
     req = route.request; u = req.url
@@ -43,6 +43,7 @@ def handle(route):
         samples = [{'location':{'x':x,'y':y},'locationId':i,'value':str(150 + GATE['zmul']*((y-41.27)*8900 + (x+73.79)*1500)),'rasterId':1,'resolution':1} for i,(x,y) in enumerate(pts)]
         route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps({'samples':samples}))
     elif 'findAddressCandidates' in u:
+        if GATE.get('hold'): GATE['held'].append(route); return  # v0.35: keep the reply until the test sends it
         route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps({'candidates':[{'address':'100 TEST HILL RD, YORKTOWN HEIGHTS, NY, 10598','location':{'x':GATE['addr'][1],'y':GATE['addr'][0]},'score':100}]}))
     elif 'MappingWestchesterCounty_Roads/MapServer/11/query' in u and GATE['roads']:
         route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps({'features':[{'attributes':{'ST_NM_PREF':' ','ST_NM_BASE':'TEST HILL','ST_NM_SUFF':' ','ST_TYP_AFT':'RD'},'geometry':{'paths':[GATE['road'] or ROAD]}}]}))
@@ -516,7 +517,7 @@ with sync_playwright() as p:
     e10 = len(errors)
     GATE['roads'] = False; GATE['addr'] = C
     t10 = fresh(); load(t10)
-    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.34', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.34' in t10.inner_text('.brand'))
+    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.35', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.35' in t10.inner_text('.brand'))
     ok('v0.19: the name is Relay Pumping Pre-plan in the tab and the header, and the page text does not say YHFD', t10.title()=='Relay Pumping Pre-plan' and t10.inner_text('.brand h1')=='Relay Pumping Pre-plan' and 'YHFD' not in t10.evaluate("document.getElementById('side').textContent + document.getElementById('cardHead').textContent"), t10.title())
     ok('v0.16: the status line lists five values (no district)', t10.inner_text('#defaultsStatus')=='Defaults in use: built-in (5 inch, 185 PSI, 20 PSI, 10%, 1,000 ft).' and len(t10.inner_text('#defaultsStatus').split('(')[1].split(', '))==5, t10.inner_text('#defaultsStatus'))
     to_set(t10); rules = t10.inner_text('#setView ul')
@@ -892,7 +893,7 @@ with sync_playwright() as p:
     ans23[0] = '{"ok":false,"why":"limit"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400)
     ok('v0.23: at the daily limit the page says to send again tomorrow', 'maximum number of reports for today. Send again tomorrow. Your text is still here.' in r23.inner_text('#repBad'), r23.inner_text('#repBad'))
     ans23[0] = '{"ok":true,"number":14,"url":"https://github.com/Vergo402/relay-pumping-preplan/issues/14"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400); g23 = r23.evaluate(REP); body23 = json.loads(sent23[-1])
-    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.34','') and 'Chrome' in body23['browser'], body23)
+    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.35','') and 'Chrome' in body23['browser'], body23)
     ok('v0.23: a good send shows the report number and the issue link, and hides the form', g23['ok'] and g23['more'] and not g23['form'] and r23.inner_text('#repOk').startswith('✓ Sent. Report number 14.') and r23.get_attribute('#repLink','href')=='https://github.com/Vergo402/relay-pumping-preplan/issues/14' and r23.evaluate("document.activeElement.id")=='btnRepMore', (g23, r23.inner_text('#repOk')))
     r23.click('#btnRepMore'); m23 = r23.evaluate(REP)
     ok('v0.23: Send one more gives an empty form again', m23['form'] and not (m23['ok'] or m23['bad'] or m23['alt']) and m23['text']=='' and m23['count']=='0 of 1,000' and m23['send']=='Send report', m23)
@@ -1023,7 +1024,7 @@ with sync_playwright() as p:
     # proof: fails when Clear keeps the plan name or the notes, or when step 1 still shows done (review finding H3)
     ok('v0.28 H3: Clear removes the pre-plan name and the notes, and step 1 is required again', h3==['','','','',True,False,False], h3)
     # the card prints the cautions (H1)
-    GATE['zmul'] = -1.7
+    GATE['zmul'] = -2.2  # v0.35: the card code rounds points to 6 decimals, so the old -1.7 no longer gave a run above 200 PSI
     open28(k, plan28('Steep site', [(0,0),(1000,0),(2000,0),(3000,0)], settings={'hosePerEngine':5000}))
     pw = [e.inner_text() for e in k.locator('#results .warn').all()]; k.click('#btnCard'); k.wait_for_timeout(600); cw = k.evaluate(CW28)
     down = [t for t in pw if t.startswith('Downhill run')]
@@ -1149,7 +1150,7 @@ with sync_playwright() as p:
     nm = ['Source'] + ['Relay %d' % i for i in range(1, 6)]
     ok('v0.31: all engines 1,500: flows up to 1,500 GPM show Pumps OK with source not checked, 2,000 GPM shows Over pump capacity', all('Pumps OK | source not checked' in ft[str(q)] for q in (500,750,1000,1250,1500)) and 'Over pump capacity' in ft['2000'] and 'source not checked' not in ft['2000'] and 'Pumps OK' not in ft['2000'], ft)
     ok('v0.31: the over mark is red and the OK mark is green', k.evaluate("[getComputedStyle(document.querySelector('#flowTable tr[data-q=\"2000\"] .pm')).color, getComputedStyle(document.querySelector('#flowTable tr[data-q=\"500\"] .pm.ok')).color]") == ['rgb(179, 38, 30)', 'rgb(34, 114, 58)'])
-    ok('v0.31: 2,000 GPM engine rows: each engine that is over says the PDP, the net, and the capacity', all(('At this PDP (%d PSI net) the pump capacity is about 1,500 GPM' % n) in rw[i] for i, n in enumerate([165,165,165,165,165])) and 'At this PDP (135 PSI net) the pump capacity is about 1,500 GPM' in rw[5], rw)
+    ok('v0.31: 2,000 GPM engine rows: each engine that is over says the PDP, the net, and the capacity', all(('At this PDP (%d PSI net) the pump capacity is about 1,500 GPM' % n) in rw[i] for i, n in enumerate([165,155,165,155,165])) and 'At this PDP (155 PSI net) the pump capacity is about 1,500 GPM' in rw[5], rw)
     ok('v0.31: 2,000 GPM attack row says the flow is above the pump rating', 'This flow is above the 1,500 GPM pump rating' in rw[6], rw[6])
     ex = 'Over pump capacity at this PDP. Source: about 1,500 GPM. Relay 1: about 1,500 GPM. Relay 2: about 1,500 GPM. Relay 3: about 1,500 GPM. Relay 4: about 1,500 GPM. Relay 5: about 1,500 GPM. Attack: 1,500 GPM pump. The flow is above the pump rating. More relay engines do not help.'
     ok('v0.31: the planner shows the caution as a red warning with the engines that are over', ex in wn, wn)
@@ -1467,6 +1468,30 @@ with sync_playwright() as p:
     n33 = y33.evaluate("(() => { const q=document.querySelector('#cardBody .qr'); return {svg:document.querySelectorAll('#cardBody svg').length, text:q.innerText, color:getComputedStyle(q.querySelector('.nq')).color, notes:!!document.querySelector('#cardBody .notes')}; })()")
     ok('v0.33: a route with too many points prints "No code." and no QR', n33['svg']==0 and n33['text']=='No code. This route has too many points. Open the plan file.' and n33['color']=='rgb(0, 0, 0)' and n33['notes'], n33)
     y33.close()
+    # ---- v0.35: the old result hides in drawing mode, the card preview locks the route, a late address reply does not win ----
+    e35 = len(errors)
+    q35 = fresh33(); open28(q35, plan28('Stale test', [(0,0),(800,120),(1600,-90)]))
+    open_sec(q35, 'route'); q35.click('#btnDraw'); q35.wait_for_timeout(300)
+    c35 = q35.evaluate("(() => { const m=window.__relay.map.getCenter(); return [m.lat, m.lng]; })()")
+    click_at(q35, 120, 0, c35[0], c35[1]); q35.wait_for_timeout(300)
+    s35 = q35.evaluate("({txt:(document.getElementById('staleBox')||{}).textContent, card:document.getElementById('btnCard').disabled, tbl:document.querySelectorAll('#results table').length, n:window.__relay.state.points.length})")
+    ok('v0.35: adding a point in drawing mode hides the old result, with the new text and Make card off', s35['txt']=='The route changed. Select Finish to calculate it.' and s35['card'] and s35['tbl']==0 and s35['n']==4, s35)
+    q35.click('#btnFinish'); q35.wait_for_selector('#flowTable', timeout=8000)
+    ok('v0.35: Finish gives a result again', q35.evaluate("!document.getElementById('btnCard').disabled && !document.getElementById('staleBox')"))
+    q35.click('#btnCard'); q35.wait_for_timeout(600); n35 = q35.evaluate("window.__relay.state.points.length")
+    xy35 = q35.evaluate("(() => { const m=window.__relay.map, r=m.getContainer().getBoundingClientRect(), p=window.__relay.state.points, a=m.latLngToContainerPoint(p[0]), b=m.latLngToContainerPoint(p[1]); return [r.x + a.x + (b.x-a.x)*0.7, r.y + a.y + (b.y-a.y)*0.7]; })()")
+    q35.mouse.click(xy35[0], xy35[1]); q35.wait_for_timeout(900)
+    ok('v0.35: a click on the route in the card preview leaves the point count unchanged', q35.evaluate("window.__relay.state.points.length")==n35, n35)
+    q35.close()
+    # the first search reply is slow and the second is fast: the second wins
+    r35 = fresh33(); pick(r35); GATE['hold'] = True; GATE['held'] = []
+    open_sec(r35, 'addr'); r35.fill('#geoText', '1 Old Slow Rd'); r35.press('#geoText', 'Enter'); r35.wait_for_timeout(300)
+    GATE['hold'] = False; r35.fill('#geoText', '100 Test Hill Rd'); r35.press('#geoText', 'Enter'); r35.wait_for_timeout(600)
+    slow35 = GATE['held'].pop()
+    slow35.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps({'candidates':[{'address':'1 OLD SLOW RD, YORKTOWN HEIGHTS, NY, 10598','location':{'x':C[1],'y':C[0]},'score':100}]})); r35.wait_for_timeout(600)
+    ok('v0.35: a slow first address reply does not replace the second search', r35.evaluate("window.__relay.state.name")=='100 TEST HILL RD, YORKTOWN HEIGHTS' and 'Found: 100 TEST HILL RD' in r35.inner_text('#status'), r35.evaluate("window.__relay.state.name"))
+    r35.close()
+    ok('no page errors in the v0.35 checks', not [e for e in errors[e35:] if 'Failed to load resource' not in e], errors[e35:][:3])
     ok('no page errors in the v0.33 checks', not [e for e in errors[e33:] if 'Failed to load resource' not in e], errors[e33:][:3])
     ok('no page errors in the v0.32 checks', not [e for e in errors[e32:] if 'Failed to load resource' not in e], errors[e32:][:3])
     ok('no page errors in the v0.31 polish checks', not [e for e in errors[ePo:] if 'Failed to load resource' not in e], errors[ePo:][:3])
