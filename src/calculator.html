@@ -366,6 +366,7 @@ body.card #pumpPanel{display:none}
   <div class="hd"><h2 id="newsT">What is new</h2><span>Relay Pumping Pre-plan</span></div>
   <!-- Each update adds one section at the top. The first version must equal the version in the header. -->
   <div class="ls" tabindex="0" role="group" aria-label="List of updates">
+    <section><h3><b>v1.0</b><span>December 4, 2026</span></h3><ul><li>Changed: the water mains show at each zoom level where the hydrants show. Before, the mains needed a closer view. The pipe size labels still need a close view.</li><li>Removed: water mains for Yonkers. The City of Yonkers closed its public data.</li></ul></section>
     <section><h3><b>v0.37</b><span>December 4, 2026</span></h3><ul><li>Changed: the page calculates each PDP for whole 100 ft hose lengths. A section that lays 700 ft is calculated with 700 ft of hose. Most PDPs are higher than before, most of all at high flow. Print each card again.</li><li>Changed: "at N ft" is the hose laid before that engine, the sum of the "Lays" numbers.</li><li>New: on the card, each flow block shows the friction loss (FL) for each 100 ft of hose.</li></ul></section>
     <section><h3><b>v0.36</b><span>December 3, 2026</span></h3><ul><li>New: the hydrants show above the water mains, the route line, and the district line.</li><li>Fixed: the page refuses a plan file or a card code with a bad route point or with more than 400 points.</li><li>Fixed: in the card preview the mouse shows no hand on the route line.</li><li>On the card, each colour box is only as wide as its text. The spacing of the diagram is the same as before the colours.</li><li>A report from "Problems and ideas" now names the page that sent it.</li></ul></section>
     <section><h3><b>v0.35</b><span>December 2, 2026</span></h3><ul><li>Fixed: when you add points to a route, the page hides the old result until you select Finish.</li><li>Fixed: a scanned card code now gives the same engine positions and PDPs as the printed card.</li><li>Fixed: a click on the route in the card preview does not change the route.</li><li>Fixed: a slow address search cannot replace a newer search.</li></ul></section>
@@ -392,7 +393,7 @@ body.card #pumpPanel{display:none}
 </dialog>
 <div id="app">
   <aside id="side">
-    <div class="brand"><div><h1>Relay Pumping Pre-plan</h1><p>Pilot <button type="button" id="btnNews" title="What is new">v0.37</button> &middot; Planning aid only. Verify on site.</p></div>
+    <div class="brand"><div><h1>Relay Pumping Pre-plan</h1><p>Pilot <button type="button" id="btnNews" title="What is new">v1.0</button> &middot; Planning aid only. Verify on site.</p></div>
       <button type="button" id="btnSettings" aria-label="Settings" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37c1 .608 2.296.07 2.572-1.065"/><circle cx="12" cy="12" r="3"/></svg></button></div>
     <div id="status">Select the fire district first. Then find the address in step 1.</div>
     <div id="setView">
@@ -437,7 +438,7 @@ body.card #pumpPanel{display:none}
         <li>Forward lay: each engine starts at the source end of its section and lays hose to its position.</li>
         <li>Ground heights: USGS 3DEP LiDAR, 1 metre grid, read every 25 ft.</li>
         <li>Hydrants: Westchester County GIS, dated October 2015, and Town of Greenburgh, 2026. The data has no flow values.</li>
-        <li>Water mains: town, city, and village data, read live when the layer is on. Ten places: Yorktown, Cortlandt, Montrose, Somers, Greenburgh, Yonkers, Bronxville, Tuckahoe, Rye Brook, Sleepy Hollow. Line positions are approximate. No flow value.</li>
+        <li>Water mains: town, city, and village data, read live when the layer is on. Nine places: Yorktown, Cortlandt, Montrose, Somers, Greenburgh, Bronxville, Tuckahoe, Rye Brook, Sleepy Hollow. Line positions are approximate. No flow value.</li>
         <li>Pump capacity: optional. With no pump capacity the page makes no check and assumes that each pump can give each flow.</li>
         <li>With a pump capacity (750 to 2,500 GPM), the page uses the NFPA 1901 rating points: 100% of the rating to 165 PSI net pump pressure, 70% at 200 PSI, 50% at 250 PSI. Between the points the page uses a straight line. The line is a rule of this page.</li>
         <li>Net pump pressure: the PDP minus the intake pressure. At a water source that is not a hydrant, the page uses the PDP. The draft height is not included.</li>
@@ -997,7 +998,7 @@ if (typeof module !== 'undefined') module.exports = RelayCore;
     });
   }
   map.on('moveend', drawHydrants);
-  // v0.27: water mains from ten owners, read live (GET only) when the layer is on, at zoom 16 or closer.
+  // v0.27: water mains from nine owners (v1.0: the City of Yonkers closed its service, so its row is gone), read live (GET only) when the layer is on, at zoom 14 or closer (v1.0: the same zoom as the hydrants; it was 16).
   // Each row: owner o, year y, query url u, box b [xmin,ymin,xmax,ymax], size field s, street field st, material field mt, size codes that mean unknown unk.
   // Only the rows whose box meets the map view are read. The layers list edit rights, so never send anything but GET.
   var CG = 'https://services5.arcgis.com/yWYtDThxtLNaVNij/arcgis/rest/services/CortlandtGCX/FeatureServer/';
@@ -1006,7 +1007,6 @@ if (typeof module !== 'undefined') module.exports = RelayCore;
     { o: 'Town of Cortlandt', y: 2026, u: CG + '200/query', b: [-73.9656, 41.2241, -73.851, 41.3339], s: 'SIZE', st: 'STREET', mt: 'MATERIAL' },
     { o: 'Montrose', y: 2026, u: CG + '231/query', b: [-73.95, 41.2314, -73.883, 41.3004], s: 'SIZE', st: 'STREET' },
     { o: 'Town of Somers', y: 2026, u: CG + '239/query', b: [-73.78, 41.2862, -73.7346, 41.3453], s: 'SIZE', st: 'STREET', mt: 'MATERIAL' },
-    { o: 'City of Yonkers', y: 2026, u: 'https://services1.arcgis.com/gBhxGcfCoIWU5257/arcgis/rest/services/COY_Mains/FeatureServer/0/query', b: [-73.9088, 40.9008, -73.8115, 40.9882], s: 'size_', st: 'street', mt: 'material' },
     { o: 'Village of Bronxville', y: 2026, u: 'https://services8.arcgis.com/cydVXYXztEdlgw0r/arcgis/rest/services/BronxvilleWater/FeatureServer/4/query', b: [-73.8382, 40.9308, -73.8127, 40.9499], s: 'DIAMETER', mt: 'MATERIAL' },
     { o: 'Village of Tuckahoe', y: 2025, u: 'https://services3.arcgis.com/8CZvADHo6rCH0fpn/arcgis/rest/services/Clip_OutFeatureClass_UnitedWater_Data_wPressurizedMain/FeatureServer/0/query', b: [-73.8333, 40.9443, -73.8135, 40.9633], s: 'DIAMETER', mt: 'MATERIAL' },
     { o: 'Village of Rye Brook', y: 2026, u: 'https://services8.arcgis.com/wc0wvSiqO1hlkyyA/arcgis/rest/services/Water_System/FeatureServer/4/query', b: [-73.6967, 40.9946, -73.666, 41.0578], s: 'DIAMETER', mt: 'MATERIAL' },
@@ -1067,7 +1067,7 @@ if (typeof module !== 'undefined') module.exports = RelayCore;
     if (bad) setStatus('The water main data did not answer. The map shows no mains.', 'err');
   }
   function drawMains() {
-    if (!map.hasLayer(mainsLayer) || map.getZoom() < 16) { mainsReq++; mainsData = null; mainsLayer.clearLayers(); return; }
+    if (!map.hasLayer(mainsLayer) || map.getZoom() < 14) { mainsReq++; mainsData = null; mainsLayer.clearLayers(); return; }
     var pb = map.getBounds().pad(0.2);
     paintMains();
     if (!mainsData || !mainsData.box.contains(pb)) loadMains(pb, ++mainsReq);
