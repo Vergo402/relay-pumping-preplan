@@ -87,11 +87,22 @@ def clear(q):  # v0.14: Clear asks first. Confirm it.
 SNAP = '''() => { const s=window.__relay.state; return {lay:s.settings.lay, pts:s.points.length, first:s.points[0], last:s.points[s.points.length-1], hyd:s.sourceHydrant, hose:s.profile?s.profile.h[s.profile.n-1]:null,
   net:s.profile?s.profile.z[s.profile.n-1]-s.profile.z[0]:null, res:s.profile?[500,750,1000,1250,1500,2000].map(q=>({q, relays:s.results[q].relays.length, pdps:s.results[q].segs.map(x=>x.pdp), secs:s.results[q].segs.map(x=>Math.round(x.hose)), over:s.results[q].over, overHose:s.results[q].overHose})):null}; }'''
 # The card blocks. Each block gives its label, mark, engine texts, arrowhead counts, "Lays" values, and the planner lay values for the same flow.
-CARD = """() => { const up=n=>Math.ceil((n-0.5)/100)*100, st=window.__relay.state;
+CARD = """() => { const st=window.__relay.state;  /* v0.37: the page shows g.hose as it is (whole 100 ft already) */
   return [...document.querySelectorAll('#cardBody .blk')].map(b => { const q=+b.querySelector('.fl b').textContent.replace(',',''), segs=st.results[q].segs;
     return { label:b.querySelector('.fl b').textContent, mark:b.querySelector('.fl').innerText.includes('On the map'), layout:b.querySelector('.fl small').textContent,
       engines:[...b.querySelectorAll('.e')].map(e=>e.innerText.replace(/\\n/g,' | ')), pumps:segs.length, hl:b.querySelectorAll('.hl').length, hr:b.querySelectorAll('.hr').length, sections:b.querySelectorAll('.s').length,
-      lays:[...b.querySelectorAll('.s b')].map(e=>e.textContent), plan:segs.map(g=>up(g.hose).toLocaleString('en-US')+' ft'), text:b.innerText }; }); }"""
+      lays:[...b.querySelectorAll('.s b')].map(e=>e.textContent), plan:segs.map(g=>g.hose.toLocaleString('en-US')+' ft'), text:b.innerText }; }); }"""
+# v0.37: the engine rows of the planner for the selected flow, with the hose of each section from the result.
+PLAN37 = """() => { const st=window.__relay.state, r=st.results[st.flow];
+  return {q:st.flow, rows:[...document.querySelectorAll('#results .en')].map(e=>e.querySelector('small').innerText), hose:r.segs.map(g=>g.hose), all:r.hoseAll}; }"""
+# v0.37: with whole 100 ft lengths the 2,000 GPM flow of the UP route needs 6 relay engines at 185 PSI (7 sections of 400 ft), above CARD_MAX_RELAYS (5), so its block is "Not practical as a relay" and has no engines or sections.
+P37 = lambda bs: [b for b in bs if b['pumps'] <= 6]  # the blocks the card draws in full
+def nums37(rows):  # [at, lays] for each row: 'at the source' is 0, the attack row has no lays
+    out = []
+    for t in rows:
+        a = re.search(r'at ([\d,]+) ft', t); l = re.search(r'lays ([\d,]+) ft', t)
+        out.append([int(a.group(1).replace(',', '')) if a else 0, int(l.group(1).replace(',', '')) if l else None])
+    return out
 # Every card block, with a count of its engine (.e), section (.s), and grid (.g) elements.
 CARD_ALL = "[...document.querySelectorAll('#cardBody .blk')].map(b => ({label:b.querySelector('.fl b').textContent, text:b.innerText, np:!!b.querySelector('.np'), e:b.querySelectorAll('.e').length, s:b.querySelectorAll('.s').length, g:b.querySelectorAll('.g').length, relays:window.__relay.state.results[+b.querySelector('.fl b').textContent.replace(',','')].segs.length-1}))"
 CARDMAP = "[...document.querySelectorAll('#cardBody .blk')].map(b => b.querySelector('.fl').innerText.includes('On the map') ? b.querySelector('.fl b').textContent : '').filter(Boolean)"
@@ -149,21 +160,30 @@ with sync_playwright() as p:
     d = pg.evaluate(SNAP)['res'][2]; ok('hand move that makes a long section raises the hose warning', d['overHose'] and 'longer than 1,000 ft' in pg.inner_text('#results'), d)
     pg.click('#btnAuto'); pg.wait_for_timeout(200)
     pg.fill('#planNotes', 'Gate at the road. Turnaround at 900 ft.')
+    pg.click('#flowTable tr[data-q="1250"]'); pg.wait_for_timeout(200); pl37 = pg.evaluate(PLAN37); n37 = nums37(pl37['rows']); lay37 = [x[1] for x in n37[:-1]]
+    ok('v0.37: planner rows: every "lays" number is a multiple of 100 and equals the hose of that section in the result', len(lay37) == len(pl37['hose']) >= 2 and all(l % 100 == 0 for l in lay37) and lay37 == pl37['hose'], (pl37['rows'], pl37['hose']))
+    ok('v0.37: planner rows: each relay "at" is the sum of the "lays" before it, and the attack "at" is the total hose', all(n37[i][0] == sum(lay37[:i]) for i in range(len(lay37))) and n37[-1][0] == sum(lay37) == pl37['all'], (n37, pl37['all']))
+    pg.click('#flowTable tr[data-q="1000"]'); pg.wait_for_timeout(200)  # back to the flow that the later checks expect (the card then shows 1,250)
     pg.click('#btnCard'); pg.wait_for_timeout(700); pg.screenshot(path='out/v2_card_forward.png', full_page=True)
     pg.pdf(path='out/card_forward.pdf', format='Letter', print_background=True, prefer_css_page_size=True)
     fc = pg.evaluate(CARD)
-    ok('forward card: right arrowheads, no left ones, Lays values equal the planner values, the key line says that the source engine lays no hose', 'Forward lay' in pg.inner_text('#cardHead') and all(b['hr']==b['sections']==b['pumps'] and b['hl']==0 and b['lays']==b['plan'] and 'Lays no hose' not in b['text'] for b in fc) and pg.inner_text('#cardBody .key').endswith('The source engine lays no hose.'), fc[0])
+    ok('forward card: right arrowheads, no left ones, Lays values equal the planner values, the key line says that the source engine lays no hose', 'Forward lay' in pg.inner_text('#cardHead') and all(b['hr']==b['sections']==b['pumps'] and b['hl']==0 and b['lays']==b['plan'] and 'Lays no hose' not in b['text'] for b in P37(fc)) and pg.inner_text('#cardBody .key').endswith('The source engine lays no hose.'), fc[0])
+    cb37 = [b for b in fc if b['mark']][0]; cn37 = nums37([e.replace(' | ', ' ') for e in cb37['engines']])
+    ok('v0.37: the card shows the same "at" and "Lays" numbers as the planner for the same flow (1,250 GPM)', pl37['q'] == 1250 and cb37['label'] == '1,250' and [x[0] for x in cn37] == [x[0] for x in n37] and [int(l.replace('ft','').replace(',','')) for l in cb37['lays']] == lay37, (cb37['engines'], cb37['lays'], pl37['rows']))
+    ok('v0.37: forward card: the 2,000 GPM block is "Not practical as a relay" with 6 relay engines, 7 sections of 400 ft (friction 128 PSI each), and has no engines or sections', [b['label'] for b in fc if b['pumps'] > 6] == ['2,000'] and fc[2]['pumps'] == 7 and 'needs 6 relay engines' in fc[2]['text'] and fc[2]['engines'] == [] and fc[2]['sections'] == 0, fc[2]['text'])
     ok('forward card: the key line shows', pg.inner_text('#cardBody .key').startswith('The arrow shows the way each engine drives as it lays hose.'))
     pg.locator('#right').screenshot(path='out/v08-card-forward-preview.png')
     pg.click('#btnBack'); open_sec(pg, 'lay'); pg.click('#layRev'); pg.click('#btnCard'); pg.wait_for_timeout(600)
     pg.pdf(path='out/card_reverse.pdf', format='Letter', print_background=True, prefer_css_page_size=True)
     rc = pg.evaluate(CARD)
-    ok('reverse card: left arrowheads, no right ones, Lays values equal the planner values, no "Lays no hose"', 'Reverse lay' in pg.inner_text('#cardHead') and all(b['hl']==b['sections']==b['pumps'] and b['hr']==0 and b['lays']==b['plan'] and 'Lays no hose' not in b['text'] for b in rc), rc[0])
+    ok('reverse card: left arrowheads, no right ones, Lays values equal the planner values, no "Lays no hose"', 'Reverse lay' in pg.inner_text('#cardHead') and all(b['hl']==b['sections']==b['pumps'] and b['hr']==0 and b['lays']==b['plan'] and 'Lays no hose' not in b['text'] for b in P37(rc)), rc[0])
     ok('reverse card: the key line shows', pg.locator('#cardBody .key').count()==1)
     # ---- v0.8: six flows in the planner, three on the card ----
     cb = pg.evaluate(CARD)
     ok('card has exactly three blocks: 500, 1,250, 2,000 (1,000 was selected, so 1,250 is on the map)', [b['label'] for b in cb]==['500','1,250','2,000'] and pg.evaluate(CARDMAP)==['1,250'] and pg.evaluate('window.__relay.state.flow')==1250, [b['label'] for b in cb])
-    ok('each block shows pumps + 1 engines, the card has no "Not needed", no "(on the map)", no "back to here"', all(len(b['engines'])==b['pumps']+1 for b in cb) and [len(b['engines']) for b in cb]==[b['pumps']+1 for b in cb] and 'Not needed' not in pg.inner_text('#cardBody') and '(on the map)' not in pg.inner_text('#cardBody') and 'to here' not in pg.inner_text('#cardBody'), [(b['label'], b['pumps']) for b in cb])
+    ok('each block shows pumps + 1 engines, the card has no "Not needed", no "(on the map)", no "back to here"', all(len(b['engines'])==b['pumps']+1 for b in P37(cb)) and [len(b['engines']) for b in P37(cb)]==[b['pumps']+1 for b in P37(cb)] and 'Not needed' not in pg.inner_text('#cardBody') and '(on the map)' not in pg.inner_text('#cardBody') and 'to here' not in pg.inner_text('#cardBody'), [(b['label'], b['pumps']) for b in cb])
+    fl37 = pg.evaluate("[...document.querySelectorAll('#cardBody .blk .fl')].map(e=>[...e.querySelectorAll('small')].map(x=>x.textContent))")
+    ok('v0.37: each card flow cell shows the friction loss for each 100 ft, below the engine count and above "On the map" (5 inch: 2, 12.5, 32 PSI)', [x[1] for x in fl37]==['FL 2 PSI per 100 ft','FL 12.5 PSI per 100 ft','FL 32 PSI per 100 ft'] and [len(x) for x in fl37]==[2,3,2] and fl37[1][2]=='On the map', fl37)
     ok('no block has "ft out" or "climb" text, and the layout line uses the planner words', all('ft out' not in b['text'] and 'climb' not in b['text'].lower() for b in cb) and all(b['layout']==('Source engine alone' if b['pumps']==1 else str(b['pumps']-1)+' relay engine'+('s' if b['pumps']>2 else '')) for b in cb), [b['layout'] for b in cb])
     cw = pg.evaluate("(() => { const e=document.getElementById('right'), c=getComputedStyle(e); return e.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); })()")
     ok('card preview content width is 7.6 in (729.6 CSS px), the width of the printed page', abs(cw-729.6)<=1, cw)
@@ -212,16 +232,17 @@ with sync_playwright() as p:
     ok('after Back to planner 2,000 is still selected', pg.evaluate('window.__relay.state.flow')==2000)
     # no lay selected: plain lines, hose length, no arrowheads, no key line
     pg.evaluate("window.__relay.state.settings.lay = null"); pg.click('#btnCard'); pg.wait_for_timeout(500); nl = pg.evaluate(CARD)
-    ok('no lay selected: no arrowheads, plain hose lengths, no key line, no "Lays"', all(b['hl']==0 and b['hr']==0 and b['sections']==b['pumps'] and b['lays']==b['plan'] and 'Lays' not in b['text'] for b in nl) and pg.locator('#cardBody .key').count()==0, nl[0])
+    ok('no lay selected: no arrowheads, plain hose lengths, no key line, no "Lays"', all(b['hl']==0 and b['hr']==0 and b['sections']==b['pumps'] and b['lays']==b['plan'] and 'Lays' not in b['text'] for b in P37(nl)) and pg.locator('#cardBody .key').count()==0, nl[0])
     pg.click('#btnBack'); pg.wait_for_timeout(200)
     pg.evaluate("window.__relay.state.settings.lay = 'reverse'")
     pg.locator('#flowTable tbody tr').nth(2).click(); pg.wait_for_timeout(200)
     # ---- v0.11: a card flow that needs 6 or more relay engines is "Not practical as a relay" ----
-    # At 150 PSI maximum PDP and 1,000 ft on each engine, the engine counts for 500, 1,250, and 2,000 GPM are 2, 3, and 7 relays.
+    # At 150 PSI maximum PDP and 1,000 ft on each engine, the engine counts for 500, 1,250, and 2,000 GPM are 2, 3, and 9 relays.
     view = pg.evaluate('[window.__relay.map.getCenter(), window.__relay.map.getZoom()]')
     open_sec(pg, 'lay'); pg.select_option('#setCap', '150'); pg.wait_for_timeout(200)
     pg.click('#btnCard'); pg.wait_for_timeout(500); np_ = pg.evaluate(CARD_ALL)
-    ok('card flow with 7 relay engines (2,000 GPM): "Not practical as a relay", the real count, no engine or section elements', [x['label'] for x in np_]==['500','1,250','2,000'] and np_[2]['np'] and 'Not practical as a relay' in np_[2]['text'] and 'needs 7 relay engines' in np_[2]['text'] and 'maximum of 5' in np_[2]['text'] and np_[2]['e']==0 and np_[2]['s']==0 and np_[2]['g']==0, np_[2]['text'])
+    s9 = pg.evaluate("[window.__relay.state.results[2000].segs.map(g=>g.hose), window.__relay.state.profile.g[window.__relay.state.profile.n-1]]")  # v0.37: 10 sections, each 300 ft or less: 400 ft needs 128 + 20 = 148 PSI plus climb, above 150
+    ok('card flow with 9 relay engines (2,000 GPM): "Not practical as a relay", the real count, no engine or section elements', [x['label'] for x in np_]==['500','1,250','2,000'] and np_[2]['np'] and 'Not practical as a relay' in np_[2]['text'] and 'needs 9 relay engines' in np_[2]['text'] and 'maximum of 5' in np_[2]['text'] and np_[2]['e']==0 and np_[2]['s']==0 and np_[2]['g']==0 and len(s9[0])==10 and all(h<=300 and h%100==0 for h in s9[0]), (s9, np_[2]['text']))
     ok('card flows with 5 relay engines or fewer (500 and 1,250 GPM) still show PDPs and arrows', all(not x['np'] and x['e']==x['relays']+2 and x['s']==x['relays']+1 and 'Not practical' not in x['text'] for x in np_[:2]), [(x['label'], x['relays'], x['e'], x['s']) for x in np_[:2]])
     pg.click('#btnBack'); pg.wait_for_timeout(200)
     open_sec(pg, 'lay'); pg.select_option('#setCap', '185'); pg.evaluate('([c, z]) => window.__relay.map.setView(c, z, {animate:false})', view)
@@ -521,7 +542,7 @@ with sync_playwright() as p:
     e10 = len(errors)
     GATE['roads'] = False; GATE['addr'] = C
     t10 = fresh(); load(t10)
-    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.36', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.36' in t10.inner_text('.brand'))
+    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.37', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.37' in t10.inner_text('.brand'))
     ok('v0.19: the name is Relay Pumping Pre-plan in the tab and the header, and the page text does not say YHFD', t10.title()=='Relay Pumping Pre-plan' and t10.inner_text('.brand h1')=='Relay Pumping Pre-plan' and 'YHFD' not in t10.evaluate("document.getElementById('side').textContent + document.getElementById('cardHead').textContent"), t10.title())
     ok('v0.16: the status line lists five values (no district)', t10.inner_text('#defaultsStatus')=='Defaults in use: built-in (5 inch, 185 PSI, 20 PSI, 10%, 1,000 ft).' and len(t10.inner_text('#defaultsStatus').split('(')[1].split(', '))==5, t10.inner_text('#defaultsStatus'))
     to_set(t10); rules = t10.inner_text('#setView ul')
@@ -800,7 +821,7 @@ with sync_playwright() as p:
     stacked = len({round(b[0]) for b in boxes})==1 and len({round(b[1]) for b in boxes})==1 and all(boxes[i][3] <= boxes[i+1][2] for i in range(2))
     # proof: fails when the buttons sit in one row (same top, different left), or when the rules list is closed or has a different count
     ok('v0.17 b: gear click: Settings view shows Back, My defaults (three buttons stacked, same left edge and width), the status line, and the open rules list of 14 items; planner sections are hidden; aria-pressed true; focus on Back',
-       g.evaluate(VIS, '#btnSettingsBack') and g.text_content('#setView h2')=='My defaults' and stacked and g.evaluate(VIS, '#defaultsStatus') and g.evaluate(VIS, '#setView ul') and g.locator('#setView ul li').count()==20 and g.evaluate("document.querySelector('#setView details')")==None
+       g.evaluate(VIS, '#btnSettingsBack') and g.text_content('#setView h2')=='My defaults' and stacked and g.evaluate(VIS, '#defaultsStatus') and g.evaluate(VIS, '#setView ul') and g.locator('#setView ul li').count()==21 and g.evaluate("document.querySelector('#setView details')")==None
        and not any(g.evaluate(VIS, x) for x in ('#side .sec[data-k=dist]', '#btnCard', '#status', '#results', '#planNotes')) and g.evaluate(PRESS)=='true' and g.evaluate(ACT)=='btnSettingsBack' and g.evaluate("document.getElementById('side').scrollTop")==0 and g.evaluate(VIS, '.brand'), (boxes, g.evaluate(ACT)))
     g.focus('#btnSettingsBack'); tabs = []
     for _ in range(8): g.keyboard.press('Tab'); tabs.append(g.evaluate("(() => { const a=document.activeElement, s=a.closest('#side'); return s ? (a.closest('#setView, .brand') ? 'ok' : 'planner:' + a.id) : 'outside'; })()"))
@@ -863,7 +884,7 @@ with sync_playwright() as p:
     # ---- v0.22: a "?" help mark on the Hose slack allowance label ----
     QV = "(() => { const c = getComputedStyle(document.querySelector('#side .q .tip')); return [c.visibility, c.opacity]; })()"
     q22 = v20.evaluate("(() => { const q = document.querySelector('#side .q'), s = document.getElementById('setSlack'); return [document.querySelectorAll('#side .q').length, q.parentNode === s.parentNode, q.getAttribute('role'), q.tabIndex, q.getAttribute('aria-label'), s.getAttribute('aria-label'), s.value, q.querySelector('.tip').textContent]; })()")
-    ok('v0.22: the Hose slack allowance label has one "?" help button with a name; the select keeps its name and value', q22[:7]==[1, True, 'button', 0, 'What is the hose slack allowance?', 'Hose slack allowance', '10'] and '10% adds 100 ft to each 1,000 ft.' in q22[7], q22)
+    ok('v0.22: the Hose slack allowance label has one "?" help button with a name; the select keeps its name and value', q22[:7]==[1, True, 'button', 0, 'What is the hose slack allowance?', 'Hose slack allowance', '10'] and 'It then rounds each hose section to whole 100 ft lengths: to the nearest 100 ft, but with half of this percent or more as spare hose.' in q22[7], q22)
     ok('v0.22: the help text is hidden at the start', v20.evaluate(QV)==['hidden','0'], v20.evaluate(QV))
     v20.focus('#side .q'); v20.wait_for_timeout(400); f22 = v20.evaluate(QV)
     v20.evaluate("document.activeElement.blur()"); v20.wait_for_timeout(400); b22 = v20.evaluate(QV)
@@ -897,7 +918,7 @@ with sync_playwright() as p:
     ans23[0] = '{"ok":false,"why":"limit"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400)
     ok('v0.23: at the daily limit the page says to send again tomorrow', 'maximum number of reports for today. Send again tomorrow. Your text is still here.' in r23.inner_text('#repBad'), r23.inner_text('#repBad'))
     ans23[0] = '{"ok":true,"number":14,"url":"https://github.com/Vergo402/relay-pumping-preplan/issues/14"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400); g23 = r23.evaluate(REP); body23 = json.loads(sent23[-1])
-    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','page','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.36','') and 'Chrome' in body23['browser'], body23)
+    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','page','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.37','') and 'Chrome' in body23['browser'], body23)
     ok('v0.36: the report names the page that sent it', body23['page']=='Relay Pumping Pre-plan ' + body23['version'], body23['page'])
     ok('v0.23: a good send shows the report number and the issue link, and hides the form', g23['ok'] and g23['more'] and not g23['form'] and r23.inner_text('#repOk').startswith('✓ Sent. Report number 14.') and r23.get_attribute('#repLink','href')=='https://github.com/Vergo402/relay-pumping-preplan/issues/14' and r23.evaluate("document.activeElement.id")=='btnRepMore', (g23, r23.inner_text('#repOk')))
     r23.click('#btnRepMore'); m23 = r23.evaluate(REP)
@@ -1145,7 +1166,7 @@ with sync_playwright() as p:
     GATE['zmul'] = 1; GATE['elev'] = 'ok'
     R4 = [(0, 0), (800, 0), (1600, 0), (2400, 0)]
     CW31 = "[...document.querySelectorAll('#cardBody .blk')].map(b => b.querySelector('.cw') ? b.querySelector('.cw').innerText : '')"
-    B31 = dict(settings={'cap':200,'hosePerEngine':3000})  # PDPs: 500 [170], 1000 [180,175], 1500 [165,165,165,160], 2000 [185 x5, 155]
+    B31 = dict(settings={'cap':200,'hosePerEngine':3000})  # v0.37 values: see the PDP list in the run; 2000 GPM is 6 sections of 500 ft, PDP 200 each
     PD31 = "JSON.stringify([500,750,1000,1250,1500,2000].map(q => window.__relay.state.results[q].segs.map(g => g.pdp)))"
     FT31 = "Object.fromEntries([...document.querySelectorAll('#flowTable tbody tr')].map(r => [r.dataset.q, r.cells[2].innerText.replace(/\\n/g, ' | ')]))"
     ROWS31 = "[...document.querySelectorAll('#results .en')].map(e => e.innerText.replace(/\\n/g, ' | '))"
@@ -1182,9 +1203,9 @@ with sync_playwright() as p:
     nm = ['Source'] + ['Relay %d' % i for i in range(1, 6)]
     ok('v0.31: all engines 1,500: flows up to 1,500 GPM show Pumps OK with source not checked, 2,000 GPM shows Over pump capacity', all('Pumps OK | source not checked' in ft[str(q)] for q in (500,750,1000,1250,1500)) and 'Over pump capacity' in ft['2000'] and 'source not checked' not in ft['2000'] and 'Pumps OK' not in ft['2000'], ft)
     ok('v0.31: the over mark is red and the OK mark is green', k.evaluate("[getComputedStyle(document.querySelector('#flowTable tr[data-q=\"2000\"] .pm')).color, getComputedStyle(document.querySelector('#flowTable tr[data-q=\"500\"] .pm.ok')).color]") == ['rgb(179, 38, 30)', 'rgb(34, 114, 58)'])
-    ok('v0.31: 2,000 GPM engine rows: each engine that is over says the PDP, the net, and the capacity', all(('At this PDP (%d PSI net) the pump capacity is about 1,500 GPM' % n) in rw[i] for i, n in enumerate([165,155,165,155,165])) and 'At this PDP (155 PSI net) the pump capacity is about 1,500 GPM' in rw[5], rw)
+    ok('v0.31: 2,000 GPM engine rows: each engine that is over says the PDP, the net, and the capacity', all(('At this PDP (%d PSI net) the pump capacity is about 1,300 GPM' % n) in rw[i] for i, n in enumerate([180]*6)), rw)  # v0.37: 6 sections of 500 ft (160 PSI friction + 16 climb + 20 intake = 196, PDP 200), net 180; capacity 1,500 x (1 - 0.3 x 15/35) = 1,307, shown as 1,300
     ok('v0.31: 2,000 GPM attack row says the flow is above the pump rating', 'This flow is above the 1,500 GPM pump rating' in rw[6], rw[6])
-    ex = 'Over pump capacity at this PDP. Source: about 1,500 GPM. Relay 1: about 1,500 GPM. Relay 2: about 1,500 GPM. Relay 3: about 1,500 GPM. Relay 4: about 1,500 GPM. Relay 5: about 1,500 GPM. Attack: 1,500 GPM pump. The flow is above the pump rating. More relay engines do not help.'
+    ex = 'Over pump capacity at this PDP. Source: about 1,300 GPM. Relay 1: about 1,300 GPM. Relay 2: about 1,300 GPM. Relay 3: about 1,300 GPM. Relay 4: about 1,300 GPM. Relay 5: about 1,300 GPM. Attack: 1,500 GPM pump. The flow is above the pump rating. More relay engines do not help.'
     ok('v0.31: the planner shows the caution as a red warning with the engines that are over', ex in wn, wn)
     k.click('#flowTable tr[data-q="1500"]'); k.wait_for_timeout(300); rw = k.evaluate(ROWS31)
     ok('v0.31: 1,500 GPM engine rows say the pump is OK at this PDP, and no warning shows', all('1,500 GPM pump, OK at this PDP' in rw[i] for i in range(4)) and '1,500 GPM pump, OK' in rw[4] and 'OK at this PDP' not in rw[4] and k.locator('#results .warn.bad').count() == 0, rw)
@@ -1203,10 +1224,21 @@ with sync_playwright() as p:
     ok('v0.31: a relay rating of 1,000 GPM is over for 1,250 GPM, with the capacity near 1,000 GPM', 'At this PDP (145 PSI net) the pump capacity is about 1,000 GPM' in rw[1] and 'no pump data' in rw[0], rw)
     # source type: a source that is not a hydrant has no residual at its intake
     pump31(k, all=2250); k.click('#flowTable tr[data-q="2000"]'); k.wait_for_timeout(300); ft = k.evaluate(FT31)
-    ok('v0.31: a hydrant source: 2,250 GPM pumps are OK at 2,000 GPM', k.evaluate("window.__relay.state.sourceType") == 'Hydrant' and ft['2000'] == '5 relay engines | Pumps OK | source not checked', ft)
+    ok('v0.31: a hydrant source: 2,250 GPM pumps are OK at 2,000 GPM', k.evaluate("window.__relay.state.sourceType") == 'Hydrant' and ft['2000'] == '6 relay engines | Pumps OK | source not checked', ft)  # v0.37: the 2,250 GPM pump limits the PDP to 195 (net 178 + 20 intake, rounded down to 5), so 500 ft sections (196.5 PSI) no longer fit: 7 sections of 400 ft
     open_sec(k, 'lay'); k.select_option('#sourceType', 'Draft site'); k.click('#flowTable tr[data-q="2000"]'); k.wait_for_timeout(300); ft = k.evaluate(FT31); rw = k.evaluate(ROWS31)
-    ok('v0.31: a source that is not a hydrant: the source engine net pressure equals its PDP, so it is over', 'Over pump capacity' in ft['2000'] and 'At this PDP (185 PSI net) the pump capacity is about 1,860 GPM' in rw[0] and '2,250 GPM pump, OK at this PDP' in rw[1], (ft['2000'], rw[0]))
+    # v0.37: the source section is 400 ft, so the source PDP is 165 (128 friction + 14.5 climb + 20 = 162.5, up to 165). At a source that is not a hydrant the net pressure is the PDP, 165, which is the 100% rating point, so the 2,250 GPM pump is OK. Before v0.37 the PDP was 185 (net 185, capacity 1,860, over). The "net = PDP" rule itself is in the math checks.
+    ok('v0.31: a source that is not a hydrant: the source engine net pressure equals its PDP (165, the 100% rating point), so the 2,250 GPM pump is OK', 'Over pump capacity' not in ft['2000'] and ft['2000'].startswith('6 relay engines | Pumps OK') and '2,250 GPM pump, OK at this PDP' in rw[0] and '| 165 | PDP' in rw[0] and '2,250 GPM pump, OK at this PDP' in rw[1], (ft['2000'], rw[0]))
     k.select_option('#sourceType', 'Hydrant')
+    # v0.37: tells apart "net = PDP at a source that is not a hydrant" from "net = PDP - 20". All pumps 1,500 GPM at 1,500 GPM (18 PSI per 100 ft), same route R4, 4 relay sections after the source.
+    # The source engine PDP limit is 165 + intake (netMax 165 at 100% of the rating): Hydrant 165 + 20 = 185, Draft site 165 + 0 = 165.
+    # Hydrant: source section 700 ft needs 126 friction + 24.5 climb + 20 = 170.5, PDP 175, net 155. Draft site: 700 ft would need PDP 175 and net 175 > 165, so the source lays 600 ft: 108 + 22.5 + 20 = 150.5, PDP 155, net 155.
+    # A page that used PDP - 20 for a draft site would keep the 700 ft section with PDP 175. The relays keep 700 ft and PDP 175 in both, because their intake is 20 (net 155).
+    SEG37 = "(() => { const r = window.__relay.state.results[1500]; return r.segs.map(g => [g.hose, g.pdp]); })()"
+    sg37 = {}
+    for st37 in ('Hydrant', 'Draft site'):
+        k9 = fresh(); k9.goto(test_html.resolve().as_uri()); k9.wait_for_timeout(700)
+        open28(k9, plan28('P37 ' + st37, R4, sourceType=st37, pumps={'all': 1500, 's': 0, 'r': 0, 'a': 0}, **B31)); sg37[st37] = k9.evaluate(SEG37); k9.close()
+    ok('v0.37: pump limit of the source engine: Hydrant 165 + 20 (700 ft, PDP 175), Draft site 165 (600 ft, PDP 155), the relays are the same in both', sg37['Hydrant'] == [[700, 175], [700, 175], [700, 175], [700, 170]] and sg37['Draft site'] == [[600, 155], [700, 175], [700, 175], [700, 170]], sg37)
     # Remove this data
     pclick(k) if k.get_attribute('#btnPumps', 'aria-expanded') != 'true' else None
     k.click('#btnPumpsClear'); k.wait_for_timeout(300)
