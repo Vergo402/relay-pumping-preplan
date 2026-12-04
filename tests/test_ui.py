@@ -521,7 +521,7 @@ with sync_playwright() as p:
     e10 = len(errors)
     GATE['roads'] = False; GATE['addr'] = C
     t10 = fresh(); load(t10)
-    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.35', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.35' in t10.inner_text('.brand'))
+    ok('v0.10: the Friction loss values field is gone and the page says Pilot v0.36', t10.locator('#setBasis').count()==0 and 'Friction loss values' not in t10.text_content('#side') and 'Pilot v0.36' in t10.inner_text('.brand'))
     ok('v0.19: the name is Relay Pumping Pre-plan in the tab and the header, and the page text does not say YHFD', t10.title()=='Relay Pumping Pre-plan' and t10.inner_text('.brand h1')=='Relay Pumping Pre-plan' and 'YHFD' not in t10.evaluate("document.getElementById('side').textContent + document.getElementById('cardHead').textContent"), t10.title())
     ok('v0.16: the status line lists five values (no district)', t10.inner_text('#defaultsStatus')=='Defaults in use: built-in (5 inch, 185 PSI, 20 PSI, 10%, 1,000 ft).' and len(t10.inner_text('#defaultsStatus').split('(')[1].split(', '))==5, t10.inner_text('#defaultsStatus'))
     to_set(t10); rules = t10.inner_text('#setView ul')
@@ -897,7 +897,7 @@ with sync_playwright() as p:
     ans23[0] = '{"ok":false,"why":"limit"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400)
     ok('v0.23: at the daily limit the page says to send again tomorrow', 'maximum number of reports for today. Send again tomorrow. Your text is still here.' in r23.inner_text('#repBad'), r23.inner_text('#repBad'))
     ans23[0] = '{"ok":true,"number":14,"url":"https://github.com/Vergo402/relay-pumping-preplan/issues/14"}'; r23.click('#btnRepSend'); r23.wait_for_timeout(400); g23 = r23.evaluate(REP); body23 = json.loads(sent23[-1])
-    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','page','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.35','') and 'Chrome' in body23['browser'], body23)
+    ok('v0.23: the page sends the type, text, name, version, and browser, and no address or route', sorted(body23)==['browser','kind','name','page','text','version','website'] and (body23['kind'], body23['text'], body23['name'], body23['version'], body23['website'])==('problem','The auto route went to the wrong side of the road.','Test Person','v0.36','') and 'Chrome' in body23['browser'], body23)
     ok('v0.36: the report names the page that sent it', body23['page']=='Relay Pumping Pre-plan ' + body23['version'], body23['page'])
     ok('v0.23: a good send shows the report number and the issue link, and hides the form', g23['ok'] and g23['more'] and not g23['form'] and r23.inner_text('#repOk').startswith('✓ Sent. Report number 14.') and r23.get_attribute('#repLink','href')=='https://github.com/Vergo402/relay-pumping-preplan/issues/14' and r23.evaluate("document.activeElement.id")=='btnRepMore', (g23, r23.inner_text('#repOk')))
     r23.click('#btnRepMore'); m23 = r23.evaluate(REP)
@@ -945,6 +945,8 @@ with sync_playwright() as p:
     ok('v0.26: on at zoom 17 gives one GET query to FeatureServer/27 and four mains (casing and line each)', len(GATE['mainsReq'])==1 and GATE['mainsReq'][0][0]=='GET' and '/FeatureServer/27/query?' in GATE['mainsReq'][0][1] and 'outFields=SIZE%2CMATERIAL%2CSTREET' in GATE['mainsReq'][0][1] and m1['lines']==8, (GATE['mainsReq'], m1['lines']))
     ok('v0.26: the legend shows with four lines and its texts', m1['key']==['block'] and m1['keyText'].split('\n')==['6 in or less','8 in','10 to 12 in','16 in or more'], m1['keyText'])
     ok('v0.26: at zoom 17 the labels 6 in, 8 in, and 12 in exist; the size 0 line has none', sorted(m1['wl'])==['12 in','6 in','8 in'], m1['wl'])
+    z36 = w.evaluate("(() => { const m=window.__relay.map, z=n => +getComputedStyle(m.getPane(n)).zIndex; return [document.querySelectorAll('.leaflet-mainlabels-pane .wl').length, document.querySelectorAll('.leaflet-marker-pane .wl').length, z('overlayPane'), z('mainlabels'), z('hydrants')]; })()")
+    ok('v0.36: the pipe size labels are in their own pane, above the lines and below the hydrants', z36[0]==3 and z36[1]==0 and z36[2] < z36[3] < z36[4], z36)
     MP = "([dx, dy, lat, lng]) => { const m = window.__relay.map, p = m.latLngToContainerPoint([lat, lng]), b = m.getContainer().getBoundingClientRect(); return [b.left + p.x + dx, b.top + p.y + dy]; }"
     def click_at(q, dx, dy, lat, lng):
         xy = q.evaluate(MP, [dx, dy, lat, lng]); q.mouse.click(xy[0], xy[1]); q.wait_for_timeout(300)
